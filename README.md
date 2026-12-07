@@ -2,6 +2,10 @@
 
 Выделите участок в Photoshop и отправьте его в свой ComfyUI. Local Edit вернёт правку на новом слое.
 
+**Новое в 0.6.3 RC 1: FLUX 3 Image Klein INT8.** Модель редактирует фото по тексту прямо в Local Edit. Её можно выбрать в установщике или докачать позже кнопкой **Download model**.
+
+В этой же панели доступны **Qwen Image 2.1 Turbo INT8** и **FLUX.1 Fill Dev FP8**. **FLUX.2 Klein 9B FP8** установщик добавляет отдельной панелью.
+
 **[Скачать установщик LocalEditSetup.exe](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/download/v0.6.3-rc.1/LocalEditSetup.exe)** · [Инструкция и диагностика](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/blob/v0.6.3-rc.1/docs/INSTALLATION_0.6.3_RU.md) · [Тестовый релиз 0.6.3 RC 1](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.6.3-rc.1)
 
 ## Установка через один EXE
@@ -23,6 +27,8 @@
 *На скриншоте показано расположение кнопки в режиме отладки. При обычной работе с `ComfyUI offline` она скрыта.*
 
 ## Стабильная версия и примеры
+
+Ниже описана версия **0.4.0**. В ней FLUX.2 Klein ещё входит в панель Local Edit, а FLUX 3 пока нет.
 
 [Стабильный релиз 0.4.0](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.4.0) · [Ручная установка](docs/INSTALLATION_0.4.0_RU.md) · [Демонстрации](https://kuznetsovphotographer-prog.github.io/Flux-Local-Edit/)
 

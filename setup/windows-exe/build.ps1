@@ -5,30 +5,45 @@ if (Test-Path -LiteralPath $output) { throw "Provide a new output directory: $ou
 New-Item -ItemType Directory -Path $output | Out-Null
 $windows = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\windows')).ProviderPath
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
-$existingZip = Join-Path $windows 'preview\LocalEdit-Windows-RTX-0.6.1-preview.zip'
-$zipHash = 'A3BABEEDE6E2CB56AAC294AF706B53CC7C4E91B2098705F502ECF7BA188CAEF4'
-if ((Get-FileHash -LiteralPath $existingZip -Algorithm SHA256).Hash -ne $zipHash) { throw 'Unverified reference package.' }
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
 $resources = New-Item -ItemType Directory -Path (Join-Path $output 'build-resources')
-$zip = [IO.Compression.ZipFile]::OpenRead($existingZip)
+$plugin = Join-Path $repo 'plugin'
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$manifest = Join-Path $PSScriptRoot 'Installer.manifest'
+$meta = Get-Content -LiteralPath (Join-Path $plugin 'manifest.json') -Raw | ConvertFrom-Json
+if ($meta.id -cne 'com.local.photoshop.flux-local-edit' -or $meta.version -cne '0.6.3') { throw 'Unexpected source plugin ID or version.' }
+$packageName = "$($meta.id)_PS.ccx"
+$package = Join-Path $output $packageName
+$bridges = @('qwen','fill','flux3')
+foreach ($mode in $bridges) {
+    $bridgeOptions = @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
+        '/reference:System.Windows.Forms.dll',"/win32manifest:$manifest",('/define:'+$mode.ToUpperInvariant()),
+        ('/out:'+(Join-Path $resources.FullName "install-model-$mode.exe")), (Join-Path $PSScriptRoot 'bridge\ModelLauncher.cs'))
+    & $csc @bridgeOptions
+    if ($LASTEXITCODE -ne 0) { throw "Model bridge build failed: $mode" }
+}
+$zip = [IO.Compression.ZipFile]::Open($package, [IO.Compression.ZipArchiveMode]::Create)
 try {
-    $assets = @{
-        'packages/com.local.photoshop.flux-local-edit_PS.ccx'='LocalEdit.ccx'
-        'packages/local-edit.json'='local-edit.json'
-        'launcher/start-comfy.py'='start-comfy.py'
-        'convert_fill_fp8.py'='convert_fill_fp8.py'
+    $files = @('manifest.json','index.html','styles.css','OPENFILL-LICENSE.txt','scripts/start-comfy.cmd',
+               'scripts/start-comfy.py','scripts/comfyui-path.example.txt','workflows/fill-workflow-map.json')
+    foreach ($dir in @('src','icons')) {
+        $files += @(Get-ChildItem -LiteralPath (Join-Path $plugin $dir) -File | Sort-Object Name | ForEach-Object { "$dir/$($_.Name)" })
     }
-    foreach ($name in $assets.Keys) {
-        $entry = $zip.GetEntry("LocalEdit-Windows-Setup/$name")
-        if (!$entry) { throw "Missing reference asset $name" }
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,(Join-Path $resources.FullName $assets[$name]),$false)
+    foreach ($path in $files) {
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $plugin $path),$path,[IO.Compression.CompressionLevel]::Optimal)
+    }
+    foreach ($mode in $bridges) {
+        $file = "install-model-$mode.exe"
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $resources.FullName $file),"scripts/$file",[IO.Compression.CompressionLevel]::Optimal)
     }
 } finally { $zip.Dispose() }
-$meta = Get-Content -LiteralPath (Join-Path $resources.FullName 'local-edit.json') -Raw | ConvertFrom-Json
-$ccx = Get-Item -LiteralPath (Join-Path $resources.FullName 'LocalEdit.ccx')
-if ($meta.id -cne 'com.local.photoshop.flux-local-edit' -or $meta.version -cne '0.6.1' -or
-    $ccx.Length -ne $meta.size -or (Get-FileHash -LiteralPath $ccx.FullName).Hash -ne $meta.sha) { throw 'CCX content mismatch.' }
-$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$ccx = Get-Item -LiteralPath $package
+$metadata = @{name=$packageName;id=$meta.id;version=$meta.version;size=$ccx.Length;sha=(Get-FileHash -LiteralPath $package).Hash.ToLowerInvariant()}
+[IO.File]::WriteAllText((Join-Path $resources.FullName 'local-edit.json'),($metadata | ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
+Copy-Item -LiteralPath $package -Destination (Join-Path $resources.FullName 'LocalEdit.ccx')
+Copy-Item -LiteralPath (Join-Path $plugin 'scripts\start-comfy.py') -Destination $resources.FullName
+Copy-Item -LiteralPath (Join-Path $repo 'tools\convert_fill_fp8.py') -Destination $resources.FullName
+$assets = @('LocalEdit.ccx','local-edit.json','start-comfy.py','convert_fill_fp8.py')
 $exe = Join-Path $output 'LocalEditSetup.exe'
 $ico = Join-Path $resources.FullName 'LocalEdit.ico'
 $png = [IO.File]::ReadAllBytes((Join-Path $repo 'plugin\icons\icon-46.png'))
@@ -43,7 +58,7 @@ $references = @('System.Windows.Forms','System.Drawing','System.Core','System.Ne
 $options = @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',"/out:$exe",
     ("/win32manifest:" + (Join-Path $PSScriptRoot 'Installer.manifest')), "/win32icon:$ico")
 $options += @($references | ForEach-Object { "/reference:$_.dll" })
-$options += @($assets.Values | Sort-Object | ForEach-Object { '/resource:'+(Join-Path $resources.FullName $_)+','+$_ })
+$options += @($assets | Sort-Object | ForEach-Object { '/resource:'+(Join-Path $resources.FullName $_)+','+$_ })
 $options += ('/resource:'+(Join-Path $windows 'catalog.json')+',catalog.json')
 $options += @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File | ForEach-Object FullName)
 & $csc @options

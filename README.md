@@ -1,6 +1,6 @@
 # Local Edit для Photoshop
 
-> **Тестовая ветка установщика для Windows и NVIDIA RTX.** [Инструкция тестового комплекта](setup/windows/README_RU.md) и [скачать ZIP](setup/windows/preview/LocalEdit-Windows-RTX-0.6.1-preview.zip). Сборка включает Local Edit 0.6.1 с Qwen, FLUX.1 Fill и FLUX 3. Старый Flux2 Klein ставится отдельной панелью по выбору. Windows-установщик ещё нужно проверить с нуля в Photoshop; ниже описан стабильный релиз 0.4.0.
+> **Local Edit 0.6.3 RC 1 для Windows и NVIDIA RTX.** [Скачать графический установщик](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/download/v0.6.3-rc.1/LocalEditSetup.exe) · [Инструкция и диагностика](docs/INSTALLATION_0.6.3_RU.md). EXE ставит панель, настраивает ComfyUI и загружает нужные веса. Некоторые FLUX-файлы нужно подтвердить и скачать через Hugging Face. Flux2 Klein доступен как отдельная панель. Ниже описан стабильный релиз 0.4.0.
 
 Выделите участок в Photoshop и отправьте его в свой ComfyUI. Local Edit вернёт правку на новом слое. В панели три модели: FLUX.1 Fill, FLUX.2 Klein и Qwen Image 2.1 Turbo.
 

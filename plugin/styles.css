@@ -102,6 +102,34 @@ button {
   margin-left: auto;
 }
 
+.generate-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.generate-header-main > .mode-trigger-wrap {
+  max-width: 100%;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.generate-header-main > .model-install-wrap {
+  flex: 0 0 120px;
+  width: 120px;
+  min-width: 120px;
+  height: 28px;
+  min-height: 28px;
+  margin: 4px 5px 4px 8px;
+}
+.model-install-wrap .button-visual { white-space: nowrap; }
+/* Optical centering in Photoshop UXP; keep the button frame and hitbox fixed. */
+.model-install-wrap .button-visual-label { transform: translateX(-3px); }
+.model-install-wrap[hidden] { display: none; }
+
 .engine-row {
   display: flex;
   align-items: center;

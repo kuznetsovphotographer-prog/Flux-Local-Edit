@@ -10,26 +10,32 @@
     <main class="ps-window-frame">
       <div class="panel-content">
         <section class="generate-row">
-          <div id="modeTriggerWrap" class="mode-trigger-wrap">
-            <button
-              id="modeMenuButton"
-              class="mode-menu-hitbox"
-              type="button"
-              aria-label="Choose model. Active model: Qwen Image 2.1 Turbo INT8."
-              aria-haspopup="menu"
-              aria-expanded="false"
-              title="Choose model · qwen_image_2.1_turbo_int8_convrot.safetensors"
-            ></button>
-            <div class="plugin-identity-visual" aria-hidden="true">
-              <span class="mode-menu-glyph">☰</span>
-              <div class="plugin-identity-copy">
-                <span id="pluginModeName" class="plugin-name">Qwen Image 2.1 Turbo</span>
-                <div
-                  id="modelIndicator"
-                  class="model-indicator"
-                  title="qwen_image_2.1_turbo_int8_convrot.safetensors"
-                >Image editing · INT8</div>
+          <div class="generate-header-main">
+            <div id="modeTriggerWrap" class="mode-trigger-wrap">
+              <button
+                id="modeMenuButton"
+                class="mode-menu-hitbox"
+                type="button"
+                aria-label="Choose model. Active model: Qwen Image 2.1 Turbo INT8."
+                aria-haspopup="menu"
+                aria-expanded="false"
+                title="Choose model · qwen_image_2.1_turbo_int8_convrot.safetensors"
+              ></button>
+              <div class="plugin-identity-visual" aria-hidden="true">
+                <span class="mode-menu-glyph">☰</span>
+                <div class="plugin-identity-copy">
+                  <span id="pluginModeName" class="plugin-name">Qwen Image 2.1 Turbo</span>
+                  <div
+                    id="modelIndicator"
+                    class="model-indicator"
+                    title="qwen_image_2.1_turbo_int8_convrot.safetensors"
+                  >Image editing · INT8</div>
+                </div>
               </div>
+            </div>
+            <div id="modelInstallWrap" class="action-button-wrap model-install-wrap" hidden>
+              <button id="modelInstallBtn" class="ps-button" type="button" aria-label="Download model"></button>
+              <span class="button-visual" aria-hidden="true"><span class="button-visual-label">Download model</span></span>
             </div>
           </div>
           <div class="action-button-wrap generate-action-wrap">
@@ -238,6 +244,7 @@
     <script src="src/qwenWorkflowMapper.js"></script>
     <script src="src/flux3WorkflowMapper.js"></script>
     <script src="src/comfyClient.js"></script>
+    <script src="src/modelInstall.js"></script>
     <script src="src/photoshop.js"></script>
     <script src="src/fillPhotoshop.js"></script>
     <script src="src/selectionRegions.js"></script>

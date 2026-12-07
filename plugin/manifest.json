@@ -2,7 +2,7 @@
   "manifestVersion": 5,
   "id": "com.local.photoshop.flux-local-edit",
   "name": "Local Edit",
-  "version": "0.6.1",
+  "version": "0.6.3",
   "main": "index.html",
   "icons": [
     {
@@ -36,7 +36,7 @@
       "domains": "all"
     },
     "launchProcess": {
-      "extensions": [".cmd"]
+      "extensions": [".cmd", ".exe"]
     },
     "clipboard": "readAndWrite"
   },

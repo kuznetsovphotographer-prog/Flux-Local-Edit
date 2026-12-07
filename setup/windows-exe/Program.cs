@@ -10,6 +10,7 @@ using System.Windows.Forms;
 
 namespace LocalEditSetup {
     internal static class Program {
+        internal static bool IsLocalModel(string model) {return model=="qwen"||model=="fill"||model=="flux3";}
         [STAThread] private static int Main(string[] args) {
             ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
             Application.EnableVisualStyles();
@@ -23,15 +24,15 @@ namespace LocalEditSetup {
                 }
                 catch(Exception e){File.WriteAllText(log,e.ToString(),Files.Utf8);return 1;}
             }
-            if(args.Length==2&&args[0]=="--preview") {
-                using(var wizard=new Wizard()) {
+            if((args.Length==2||args.Length==3)&&args[0]=="--preview") {
+                using(var wizard=new Wizard(args.Length==3?args[2]:null)) {
                     wizard.ShowInTaskbar=false;
                     wizard.StartPosition=FormStartPosition.Manual;
                     wizard.Location=new Point(SystemInformation.VirtualScreen.Left-wizard.Width-80,SystemInformation.VirtualScreen.Top);
                     wizard.Show();wizard.Update();Application.DoEvents();
                     using(var bmp=new Bitmap(wizard.Width,wizard.Height)) {
                         wizard.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));
-                        bmp.Save(args[1],ImageFormat.Png);
+                        using(var stream=File.Create(args[1])) bmp.Save(stream,ImageFormat.Png);
                     }
                     wizard.Close();
                 }
@@ -42,7 +43,11 @@ namespace LocalEditSetup {
                 try {File.WriteAllText(report,TestTransport(),Files.Utf8);return 0;}
                 catch(Exception e) {File.WriteAllText(report,e.ToString(),Files.Utf8);return 1;}
             }
-            using(var wizard=new Wizard()) Application.Run(wizard);
+            if(args.Length!=0&&(args.Length!=2||args[0]!="--model-only"||!IsLocalModel(args[1]))) {
+                MessageBox.Show("Неизвестный режим установщика Local Edit.","Local Edit",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                return 2;
+            }
+            using(var wizard=new Wizard(args.Length==0?null:args[1])) Application.Run(wizard);
             return 0;
         }
         private static void Check(bool value,string issue) {if(!value)throw new InvalidOperationException(issue);}
@@ -68,6 +73,11 @@ namespace LocalEditSetup {
             using(var wizard=new Wizard()) {
                 Check(wizard.ChosenIds().SequenceEqual(new[]{"qwen"}),"Wrong initial model.");
             }
+            foreach(string model in new[]{"qwen","fill","flux3"}) {
+                using(var wizard=new Wizard(model))
+                    Check(wizard.ChosenIds().SequenceEqual(new[]{model})&&wizard.UsesExistingOnly,"Wrong model-only wizard state.");
+            }
+            Check(!IsLocalModel("flux2")&&!IsLocalModel(""),"Unsupported model launcher argument.");
             var catalog=engine.Catalog;
             Check(catalog.models.Select(m=>m.id).SequenceEqual(new[]{"qwen","fill","flux3","flux2"}),"Wrong mode list.");
             Check(catalog.models[3].panel=="Flux2 Klein","Legacy moved into Local Edit.");
@@ -82,7 +92,7 @@ namespace LocalEditSetup {
             Files.WriteResource(ccx,"LocalEdit.ccx",false);
             Check(Files.Exact(ccx,embed.size,embed.sha,CancellationToken.None),"Embedded CCX hash mismatch.");
             var mf=Files.Manifest(ccx);
-            Check((string)mf["id"]=="com.local.photoshop.flux-local-edit"&&(string)mf["version"]=="0.6.1","Wrong embedded manifest.");
+            Check((string)mf["id"]=="com.local.photoshop.flux-local-edit"&&(string)mf["version"]=="0.6.3","Wrong embedded manifest.");
             var engineFixture=Path.Combine(folder,"engine","ComfyUI_windows_portable");
             var fakeMain=Path.Combine(engineFixture,"ComfyUI");
             var fakeBin=Path.Combine(engineFixture,"python_embeded");
@@ -90,6 +100,26 @@ namespace LocalEditSetup {
             File.WriteAllText(Path.Combine(fakeMain,"main.py"),"# only fixture");
             File.WriteAllText(Path.Combine(fakeBin,"python.exe"),"not an executable");
             Check(Runtime.Resolve(engineFixture).Portable,"Portable layout not recognized.");
+            Check(Engine.DetectExisting(folder).Root==fakeMain,"Managed installation was not detected.");
+            var library=Path.Combine(folder,"shared models");
+            Engine.Persist(Runtime.Resolve(engineFixture),library,folder);
+            var persisted=Engine.DetectExisting(folder);
+            Check(persisted.Root==fakeMain&&persisted.SharedModels==library,"Saved engine/library were not reused.");
+            Files.WriteText(Path.Combine(folder,"comfyui.json"),Files.Json().Serialize(new{root=fakeMain,portable=true,useModelOverlay=true}));
+            Check(Engine.DetectExisting(folder).SharedModels==library,"Legacy shared library was not recovered.");
+            var weightChoice=new Selection{Models=catalog.models.Where(m=>m.id=="flux3").ToArray(),
+                                           Existing=true,Folder=fakeMain,SharedModels=library,WeightsOnly=true};
+            Check(engine.Plan(weightChoice,CancellationToken.None).Weights.Length==3,"Model-only download plan is not isolated.");
+            var weights=weightChoice.Models[0].files;
+            var visible=new HashSet<string>{weights[0].folder+"/"+weights[0].name};
+            Check(engine.Plan(weightChoice,CancellationToken.None,visible).Needed==weights[1].size+weights[2].size,
+                "Model-only would redownload a file known to the running engine.");
+            weightChoice.Existing=false;
+            try{engine.Plan(weightChoice,CancellationToken.None);throw new InvalidOperationException("Model-only allowed new Portable.");}
+            catch(ArgumentException){}
+            weightChoice.Existing=true;weightChoice.Models=new[]{catalog.models.Single(m=>m.id=="flux2")};
+            try{engine.Plan(weightChoice,CancellationToken.None);throw new InvalidOperationException("Model-only allowed a legacy panel.");}
+            catch(ArgumentException){}
             var plan=engine.Plan(new Selection{Models=catalog.models.Where(m=>m.id=="fill"||m.id=="flux2").ToArray(),
                                               Existing=true,Folder=fakeMain},CancellationToken.None);
             Check(plan.Weights.Length==7&&plan.Needed>0&&plan.Runtime.Main==fakeMain,"Existing engine / optional plan failed.");
@@ -103,7 +133,7 @@ namespace LocalEditSetup {
             try{Files.CopyOnce(source,dest,item.size,item.sha,CancellationToken.None);throw new InvalidOperationException("Overwrote a weight.");}
             catch(IOException){}
             Check(Files.Exact(dest,item.size,item.sha,CancellationToken.None),"Existing weight was changed.");
-            return "PASS: visible Qwen default; four modes; legacy panel; embedded CCX SHA and manifest; ComfyUI folder reuse; no-overwrite; loader schemas."+Environment.NewLine+
+            return "PASS: Qwen default; separate legacy panel; 3 preselected model-only modes; existing-ComfyUI-only guard; embedded CCX SHA and manifest; saved directories; no-overwrite; loader schemas."+Environment.NewLine+
                 "Fixture only: "+folder;
         }
     }

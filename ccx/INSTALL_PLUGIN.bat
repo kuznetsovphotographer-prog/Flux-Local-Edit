@@ -31,7 +31,8 @@ if not exist "%CCX%" (
   exit /b 1
 )
 
-echo Installing Local Edit 0.4.0. Close Photoshop before installing.
+echo Installing the Local Edit panel only. Close Photoshop before installing.
+echo For ComfyUI, model weights and Download model support, use LocalEditSetup.exe.
 echo.
 
 pushd "%SystemDrive%\" || exit /b 1

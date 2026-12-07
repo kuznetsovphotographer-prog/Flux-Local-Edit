@@ -10,6 +10,8 @@
   let isChoosingReference = false;
   let isGenerating = false;
   let isEngineBusy = false;
+  let modelInstallMonitor = null;
+  let isOpeningModelSetup = false;
   let engineProgressTimer = null;
   let currentClient = null;
   let currentPromptId = "";
@@ -693,6 +695,7 @@
       if (option) option.setAttribute("aria-checked", selected ? "true" : "false");
     });
     setReferenceControlsBusy(isGenerating || activeMode === "fill");
+    updateModelInstallUi();
   }
 
   function chooseMode(mode) {
@@ -707,6 +710,7 @@
     closeModeMenu();
     saveCurrentSettings();
     refreshSelectionHint();
+    refreshModelInstall();
     getLogger().info(`Mode switched to ${MODE_METADATA[activeMode].label}; model ${MODE_METADATA[activeMode].modelLabel}.`);
   }
 
@@ -1192,6 +1196,7 @@
       currentClient = null;
       currentPromptId = "";
       setBusy(false);
+      refreshModelInstall();
     }
   }
 
@@ -1248,6 +1253,44 @@
     }
     const generate = $("generateBtn");
     if (generate) generate.disabled = isEngineBusy && !isGenerating;
+    updateModelInstallUi();
+  }
+
+  function updateModelInstallUi() {
+    const wrap = $("modelInstallWrap");
+    const button = $("modelInstallBtn");
+    if (!wrap || !button) return;
+    const availability = modelInstallMonitor?.status(activeMode);
+    wrap.hidden = availability?.state !== "missing";
+    const disabled = isGenerating || isEngineBusy || isOpeningModelSetup;
+    button.disabled = disabled;
+    wrap.classList.toggle("is-disabled", disabled);
+    if (!wrap.hidden) button.title = `Missing files: ${availability.missing.join(", ")}`;
+  }
+
+  async function refreshModelInstall() {
+    if (!modelInstallMonitor || document.hidden) return;
+    await modelInstallMonitor.refresh();
+    updateModelInstallUi();
+  }
+
+  async function handleModelInstall() {
+    if (!modelInstallMonitor || isGenerating || isEngineBusy || isOpeningModelSetup) return;
+    const mode = activeMode;
+    isOpeningModelSetup = true;
+    updateModelInstallUi();
+    try {
+      await refreshModelInstall();
+      if (mode !== activeMode || isGenerating || isEngineBusy || modelInstallMonitor.status(mode).state !== "missing") return;
+      await globalThis.LocalEditModelInstall.openSelected(mode, { shell: require("uxp").shell, storage });
+    } catch (error) {
+      const message = error.message || String(error);
+      if ($("sizeHint")) $("sizeHint").textContent = message;
+      getLogger().warn(message);
+    } finally {
+      isOpeningModelSetup = false;
+      updateModelInstallUi();
+    }
   }
 
   async function refreshEngineStatus() {
@@ -1308,6 +1351,7 @@
       showEngineProgress(false);
       isEngineBusy = false;
       updateEngineControls();
+      refreshModelInstall();
     }
   }
 
@@ -1385,6 +1429,8 @@
     bindSurfaceHover($("targetReadout"), $("targetReadout").parentElement);
     bindSurfaceHover($("stepsReadout"), $("stepsReadout").parentElement);
     bindSurfaceHover($("modeMenuButton"), $("modeTriggerWrap"));
+    bindSurfaceHover($("modelInstallBtn"), $("modelInstallWrap"));
+    $("modelInstallBtn")?.addEventListener("click", handleModelInstall);
 
     $("modeMenuButton").addEventListener("click", (event) => {
       event.stopPropagation();
@@ -1508,11 +1554,24 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     logger = globalThis.Flux2Logger.createLogger(null);
+    try {
+      if (/^win/i.test(require("os").platform())) {
+        modelInstallMonitor = globalThis.LocalEditModelInstall.createMonitor(
+          (...args) => fetch(...args), globalThis.FluxLocalEditSettings.DEFAULTS.comfyUrl
+        );
+        document.addEventListener("visibilitychange", refreshModelInstall);
+        window.addEventListener("focus", refreshModelInstall);
+        setInterval(refreshModelInstall, 8000);
+      }
+    } catch (error) {
+      logger.warn(`Model installer unavailable: ${error.message || error}`);
+    }
     applySettings(globalThis.FluxLocalEditSettings.loadSettings());
     updateReferencePreview();
     attachEvents();
     refreshSelectionHint();
     refreshEngineStatus();
-    logger.info("Ready: Local Edit 0.6.1. Choose a model, select regions, then click Generate.");
+    refreshModelInstall();
+    logger.info("Ready: Local Edit 0.6.3. Choose a model, select regions, then click Generate.");
   });
 })();

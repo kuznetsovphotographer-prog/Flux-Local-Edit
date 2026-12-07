@@ -15,6 +15,7 @@ namespace LocalEditSetup {
         private static readonly Font Normal=new Font("Segoe UI",10f), Small=new Font("Segoe UI",9f),
           Intro=new Font("Segoe UI Semibold",19f), Heading=new Font("Segoe UI Semibold",12f), Strong=new Font("Segoe UI Semibold",10f);
         private readonly Engine engine;
+        private readonly bool weightsOnly;
         private readonly Dictionary<Model,CheckBox> choices=new Dictionary<Model,CheckBox>();
         private readonly RadioButton existing=new RadioButton(), portable=new RadioButton();
         private readonly TextBox path=new TextBox(), shared=new TextBox();
@@ -63,8 +64,10 @@ namespace LocalEditSetup {
             }
         }
 
-        public Wizard() {
-            Text="Установка Local Edit";
+        public Wizard(string modelId=null) {
+            if(modelId!=null&&!Program.IsLocalModel(modelId))throw new ArgumentException("Неизвестная модель Local Edit.");
+            weightsOnly=modelId!=null;
+            Text=weightsOnly?"Local Edit: докачка весов":"Установка Local Edit";
             ClientSize=new Size(828,611);
             AutoScaleMode=AutoScaleMode.None;
             MaximizeBox=false; FormBorderStyle=FormBorderStyle.FixedDialog; StartPosition=FormStartPosition.CenterScreen;
@@ -73,27 +76,27 @@ namespace LocalEditSetup {
             var head=new Panel{Bounds=new Rectangle(0,0,828,103),BackColor=Tint};Controls.Add(head);
             var stripe=new Panel{Bounds=new Rectangle(27,24,4,53),BackColor=Blue};head.Controls.Add(stripe);
             LabelAt(head,"Local Edit",42,17,500,38,Intro,Ink);
-            LabelAt(head,"Установка плагинов для Photoshop",43,57,590,24,Normal,Muted);
+            LabelAt(head,weightsOnly?"Докачка весов выбранной модели":"Установка плагинов для Photoshop",43,57,560,24,Normal,Muted);
             LabelAt(head,"Windows x64 / NVIDIA RTX",609,23,195,28,Small,Muted).TextAlign=ContentAlignment.MiddleRight;
-            LabelAt(head,"Тестовая сборка 0.6.1",609,51,195,23,Small,Muted).TextAlign=ContentAlignment.MiddleRight;
+            LabelAt(head,"Тестовая сборка 0.6.3",609,51,195,23,Small,Muted).TextAlign=ContentAlignment.MiddleRight;
             LineAt(this,0,102,828,1);
             LabelAt(this,"Модели",28,120,320,28,Heading,Ink);
-            LabelAt(this,"Отметь модели, которые хочешь поставить.",28,150,335,26,Small,Muted);
+            LabelAt(this,weightsOnly?"Модель выбрана в панели Local Edit.":"Отметь модели, которые хочешь поставить.",28,150,335,26,Small,Muted);
             int row=181;
-            foreach(var m in engine.Catalog.models) {
+            foreach(var m in engine.Catalog.models.Where(x=>!weightsOnly||x.id==modelId)) {
                 var check=new CheckBox{Text=m.name,Font=Strong,Bounds=new Rectangle(28,row,316,25),
-                    Checked=m.id=="qwen",UseCompatibleTextRendering=false,AutoSize=false,AccessibleName=m.name};
+                    Checked=m.id==(modelId??"qwen"),UseCompatibleTextRendering=false,AutoSize=false,AccessibleName=m.name};
                 Controls.Add(check);choices.Add(m,check);
                 string label=m.id=="flux2"?"Отдельная панель Flux2 Klein":m.id=="fill"?"Local Edit: заливка и удаление":"Local Edit: правка изображения";
-                if(m.id=="qwen")label="Local Edit: выбрано по умолчанию";
+                if(m.id=="qwen"&&!weightsOnly)label="Local Edit: выбрано по умолчанию";
                 LabelAt(this,label,47,row+26,306,23,Small,Muted);
                 check.CheckedChanged+=(s,e)=> {succeeded=false;RefreshPlan();};
-                if(m.id=="flux3")LineAt(this,28,row+57,326,1);
+                if(m.id=="flux3"&&!weightsOnly)LineAt(this,28,row+57,326,1);
                 row+=64;
             }
             LineAt(this,377,124,1,309);
             LabelAt(this,"ComfyUI",402,120,390,30,Heading,Ink);
-            LabelAt(this,"Для всех выбранных моделей нужен один ComfyUI.",402,150,394,26,Small,Muted);
+            LabelAt(this,weightsOnly?"Используется уже установленный ComfyUI.":"Для всех выбранных моделей нужен один ComfyUI.",402,150,394,26,Small,Muted);
             portable.Text="Установить ComfyUI Portable";portable.Bounds=new Rectangle(402,182,385,26);
             existing.Text="Использовать установленный ComfyUI";existing.Bounds=new Rectangle(402,213,385,26);
             Controls.Add(portable);Controls.Add(existing);
@@ -121,31 +124,40 @@ namespace LocalEditSetup {
             start=LinkAt(foot,"Запустить ComfyUI",182,102,164,32);
             start.LinkClicked+=async(s,e)=>await Run(false);
             cancel=ButtonAt(foot,"Закрыть",550,101,116,36,false);cancel.Click+=(s,e)=> {if(running)RequestCancel();else Close();};
-            install=ButtonAt(foot,"Установить",677,101,124,36,true);install.Click+=async(s,e)=> {if(succeeded){Close();return;}await Run(true);};
+            install=ButtonAt(foot,weightsOnly?"Скачать веса":"Установить",677,101,124,36,true);install.Click+=async(s,e)=> {if(succeeded){Close();return;}await Run(true);};
             AcceptButton=install;CancelButton=cancel;
-            existingPath=Engine.SavedRoot();
-            portable.Checked=String.IsNullOrEmpty(existingPath);existing.Checked=!portable.Checked;
+            var saved=Engine.DetectExisting(Engine.Data);
+            existingPath=saved.Root;shared.Text=saved.SharedModels;
+            portable.Checked=!weightsOnly&&String.IsNullOrEmpty(existingPath);existing.Checked=!portable.Checked;
             SwitchFolder(false);
+            SuggestShared();
             existing.CheckedChanged+=(s,e)=>SwitchFolder(true);
             path.TextChanged+=(s,e)=> {succeeded=false;RefreshPlan();};
             path.Leave+=(s,e)=>SuggestShared();
             shared.TextChanged+=(s,e)=> {succeeded=false;RefreshPlan();};
             FormClosing+=(s,e)=> {if(running){e.Cancel=true;RequestCancel();}};
-            operation.Text="Photoshop нужно закрыть перед установкой панели.";
+            operation.Text=weightsOnly?"Закрывать Photoshop не нужно. Будут добавлены только недостающие веса.":"Photoshop нужно закрыть перед установкой панели.";
             RefreshPlan();
             ApplyDpi(this,new Size(828,611));
         }
         private void RefreshPlan() {
             if (running) return;
+            if(weightsOnly) {
+                foreach(var box in choices.Values)box.Enabled=false;
+                portable.Visible=false;
+                existing.Enabled=false;
+                start.Visible=false;
+            }
             long need=choices.Where(x=>x.Value.Checked).SelectMany(x=>x.Key.files).Select(x=>x.size).Sum();
             estimate.Text=need==0?"Выбери хотя бы одну модель.":"Веса с нуля: до "+Engine.GiB(need)+
                 (portable.Checked?"  +  ComfyUI Portable":"");
             install.Enabled=need>0&&!String.IsNullOrWhiteSpace(path.Text);
-            install.Text=succeeded?"Готово":"Установить";
+            install.Text=succeeded?"Готово":weightsOnly?"Скачать веса":"Установить";
             log.Enabled=File.Exists(Engine.LogPath);
             start.Enabled=!String.IsNullOrEmpty(Engine.SavedRoot());
         }
         internal string[] ChosenIds() {return choices.Where(x=>x.Value.Checked).Select(x=>x.Key.id).ToArray();}
+        internal bool UsesExistingOnly {get {return weightsOnly&&existing.Checked&&!portable.Checked&&!existing.Enabled;}}
         private void SwitchFolder(bool readOld) {
             if(readOld) {
                 if(existing.Checked)newPath=path.Text;
@@ -198,7 +210,7 @@ namespace LocalEditSetup {
         private async Task Run(bool full) {
             if(running)return;
             var selected=new Selection{Models=choices.Where(x=>x.Value.Checked).Select(x=>x.Key).ToArray(),
-                Existing=existing.Checked,Folder=path.Text.Trim(),SharedModels=shared.Text.Trim()};
+                Existing=existing.Checked,Folder=path.Text.Trim(),SharedModels=shared.Text.Trim(),WeightsOnly=weightsOnly};
             running=true;cancellable=true;succeeded=false;cancellation=new CancellationTokenSource();
             Control[] inputs=choices.Values.Cast<Control>().Concat(new Control[]{existing,portable,path,shared,chooseShared,browse,start,install}).ToArray();
             foreach(var c in inputs)c.Enabled=false;
@@ -206,7 +218,7 @@ namespace LocalEditSetup {
             try {
                 await Task.Run(()=>{if(full)engine.Install(selected,cancellation.Token);else engine.RestartConfiguredEngine(cancellation.Token);});
                 succeeded=full;
-                UpdateStatus(full?"Готово. Открой Photoshop и выбери установленную модель.":"ComfyUI запущен.",100);
+                UpdateStatus(full?(weightsOnly?"Готово. Вернись в Local Edit: панель проверит файлы модели.":"Готово. Открой Photoshop и выбери установленную модель."):"ComfyUI запущен.",100);
             } catch(OperationCanceledException) {
                 UpdateStatus("Остановлено. Повторный запуск использует скачанное.",0);
             } catch(Exception e) {

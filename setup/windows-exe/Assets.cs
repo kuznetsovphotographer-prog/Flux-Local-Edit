@@ -13,8 +13,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("Local Edit Setup")]
 [assembly: AssemblyDescription("Local Edit for Adobe Photoshop - Windows setup preview")]
 [assembly: AssemblyProduct("Local Edit")]
-[assembly: AssemblyVersion("0.6.1.1")]
-[assembly: AssemblyFileVersion("0.6.1.1")]
+[assembly: AssemblyVersion("0.6.3.1")]
+[assembly: AssemblyFileVersion("0.6.3.1")]
 
 namespace LocalEditSetup {
     public class Asset {

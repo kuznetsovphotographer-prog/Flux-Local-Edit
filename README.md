@@ -4,6 +4,8 @@
 
 **[Скачать Local Edit 0.4.0](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.4.0)** · **[Как установить](docs/INSTALLATION_0.4.0_RU.md)** · **[Посмотреть демонстрации](https://kuznetsovphotographer-prog.github.io/Flux-Local-Edit/)**
 
+**Ставите с нуля?** CCX и `INSTALL_PLUGIN.bat` ставят только панель Photoshop. ComfyUI и файлы моделей скачиваются отдельно. Начните с [пошаговой установки на Windows](docs/INSTALLATION_0.4.0_RU.md#быстрый-старт-на-windows). Если пришли с ролика про отдельный Flux2 Klein, его [CCX и исходники находятся в другом репозитории](https://github.com/kuznetsovphotographer-prog/flux2-klein-photoshop-plugin).
+
 ![Удаление фоновой лампы: до и после Fill](docs/assets/images/lamps-comparison.jpg)
 
 Для обычной установки скачайте CCX 0.4.0 и, если нужны, Windows-скрипты из раздела Assets. Исходники той же версии лежат в ветке `main`: их можно загрузить через `plugin/manifest.json` в UXP Developer Tool. [Предыдущий релиз 0.2.2](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.2.2) остаётся доступен.
@@ -64,7 +66,7 @@ FLUX.2 Klein 9B FP8 меняет прямоугольный участок по 
 ## Начните с установки, а не с JSON
 
 1. [Установите панель 0.4.0 в Photoshop](docs/INSTALLATION_0.4.0_RU.md).
-2. [Установите и запустите ComfyUI](docs/INSTALLATION_RU.md#comfyui), если его ещё нет.
+2. [Установите и запустите ComfyUI](docs/INSTALLATION_0.4.0_RU.md#быстрый-старт-на-windows), если его ещё нет.
 3. [Скачайте модели для нужного режима](docs/INSTALLATION_0.4.0_RU.md#модели).
 4. Сделайте небольшое выделение, выберите режим и нажмите Generate.
 

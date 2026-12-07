@@ -2,11 +2,24 @@
 
 В этой версии три режима: FLUX.1 Fill, FLUX.2 Klein и Qwen Edit 2.1 Turbo. Нужен Photoshop **25.0** или новее.
 
+## Быстрый старт на Windows
+
+Установщик Adobe добавляет панель в Photoshop. Он **не** скачивает ComfyUI, веса или драйверы видеокарты. Если ComfyUI уже работает на `http://127.0.0.1:8188`, используйте его: вторая копия не нужна.
+
+1. **ComfyUI.** Если у вас Windows и NVIDIA RTX, откройте [официальную инструкцию ComfyUI Portable](https://docs.comfy.org/installation/comfyui_portable_windows). Скачайте архив для своей видеокарты, полностью распакуйте его и запустите соответствующий BAT, для NVIDIA это `run_nvidia_gpu.bat`. Проверьте, что в браузере открывается `http://127.0.0.1:8188`. Оставьте окно ComfyUI открытым. Для AMD или Intel выберите отдельный пакет и команду запуска на той же странице; работа всех моделей на этих GPU не проверялась.
+2. **Панель.** Закройте Photoshop. На [странице релиза](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.4.0) раскройте **Assets** (не **Source code**) и скачайте [файл CCX](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/download/v0.4.0/com.local.photoshop.flux-local-edit_PS.ccx). Откройте его двойным щелчком и подтвердите установку в Creative Cloud Desktop. Альтернатива: скачайте `INSTALL_PLUGIN.bat` из того же релиза и запустите его рядом с CCX. Откройте Photoshop и выберите **Подключаемые модули → Local Edit**.
+3. **Модель.** Выберите один режим для пробы. Для Qwen скачайте три файла из [таблицы ниже](#модели) или [помощник для скачивания весов Qwen для Windows](https://local-edit-qwen.vercel.app/downloads/qwen-models-windows.zip). Полностью распакуйте ZIP, запустите `START.cmd` и укажите существующую папку ComfyUI. Помощник скачает и проверит файлы весов, но не установит ComfyUI. Если ComfyUI использует общую библиотеку, укажите папку моделей, которую он уже видит. Для FLUX используйте ссылки в [разделе моделей](#модели).
+4. **Проверка.** Если веса добавлены после запуска ComfyUI, перезапустите его. В Photoshop откройте фото, сделайте небольшое выделение, выберите установленную модель, поставьте **1 MP**, введите запрос и нажмите **Generate**. Workflow открывать в ComfyUI вручную не нужно.
+
+**Панель не появилась?** Проверьте версию Photoshop, запустите Creative Cloud Desktop и убедитесь, что открывали `.ccx`, а не JSON или архив исходников. Если открыта dev-копия этого же плагина, выгрузите её в UXP Developer Tool перед установкой CCX. Если панель видна, но не генерирует, сначала проверьте адрес ComfyUI, потом имя и папку весов для выбранного режима.
+
+Автозапуск внизу этой инструкции рассчитан на уже установленный ComfyUI с `venv`. При первом тесте Portable запускайте вручную. macOS с этим CCX я пока не проверял; Windows BAT на Mac не запускаются.
+
 ## Photoshop и ComfyUI
 
 1. **Из готового пакета.** Закройте Photoshop. Скачайте CCX со [страницы релиза](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.4.0) и откройте его через Creative Cloud Desktop. На Windows можно скачать `INSTALL_PLUGIN.bat`, положить рядом с CCX и запустить. Для удаления используйте `UNINSTALL_PLUGIN.bat`. Оба BAT обращаются к установщику Adobe, они не устанавливают панель в portable-сборки. Перед запуском выгрузите dev-копию с тем же ID, если она загружена.
 2. **Из исходников.** Скачайте архив в **Code → Download ZIP**. В [Adobe UXP Developer Tool](https://developer.adobe.com/photoshop/uxp/guides/) выберите **Add Plugin**, укажите `plugin/manifest.json` и нажмите **Load**. При обновлении исходников сделайте **Unload → Load**. Workflow JSON вместо manifest не загружайте.
-3. Установите [ComfyUI](https://docs.comfy.org/installation/install_comfyui), если его ещё нет. Запустите локальный экземпляр и проверьте адрес `http://127.0.0.1:8188`. В Photoshop откройте **Подключаемые модули → Local Edit**. Для локальной работы не открывайте порт в интернет. Плагин сам отправляет workflow в ComfyUI, открывать его руками не нужно.
+3. Если нет ComfyUI, начните с [установки по шагам](#быстрый-старт-на-windows). Для локальной работы не открывайте порт в интернет. Плагин сам отправляет workflow в ComfyUI, открывать его руками не нужно.
 
 ## Модели
 

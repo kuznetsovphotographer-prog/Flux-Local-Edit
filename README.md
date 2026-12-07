@@ -1,5 +1,7 @@
 # Local Edit для Photoshop
 
+> **Тестовая ветка установщика для Windows и NVIDIA RTX.** [Инструкция тестового комплекта](setup/windows/README_RU.md) и [скачать ZIP](setup/windows/preview/LocalEdit-Windows-RTX-0.6.1-preview.zip). Сборка включает Local Edit 0.6.1 с Qwen, FLUX.1 Fill и FLUX 3. Старый Flux2 Klein ставится отдельной панелью по выбору. Windows-установщик ещё нужно проверить с нуля в Photoshop; ниже описан стабильный релиз 0.4.0.
+
 Выделите участок в Photoshop и отправьте его в свой ComfyUI. Local Edit вернёт правку на новом слое. В панели три модели: FLUX.1 Fill, FLUX.2 Klein и Qwen Image 2.1 Turbo.
 
 **[Скачать Local Edit 0.4.0](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.4.0)** · **[Как установить](docs/INSTALLATION_0.4.0_RU.md)** · **[Посмотреть демонстрации](https://kuznetsovphotographer-prog.github.io/Flux-Local-Edit/)**
@@ -8,7 +10,7 @@
 
 ![Удаление фоновой лампы: до и после Fill](docs/assets/images/lamps-comparison.jpg)
 
-Для обычной установки скачайте CCX 0.4.0 и, если нужны, Windows-скрипты из раздела Assets. Исходники той же версии лежат в ветке `main`: их можно загрузить через `plugin/manifest.json` в UXP Developer Tool. [Предыдущий релиз 0.2.2](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.2.2) остаётся доступен.
+Для обычной установки скачайте CCX 0.4.0 и, если нужны, Windows-скрипты из раздела Assets. Для исходников стабильной версии используйте тег `v0.4.0`. Исходники этой тестовой ветки можно загрузить через `plugin/manifest.json` в UXP Developer Tool. [Предыдущий релиз 0.2.2](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.2.2) остаётся доступен.
 
 ## Что изменилось в 0.4.0
 

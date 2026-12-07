@@ -1,4 +1,4 @@
-"""Start the configured Stability Matrix ComfyUI without opening its GUI."""
+"""Start the user-selected Windows ComfyUI on loopback."""
 import json
 import logging
 import msvcrt
@@ -6,11 +6,11 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import time
 from urllib.request import ProxyHandler, build_opener
 
 
-COMFY = Path(os.environ["LOCAL_EDIT_COMFYUI_DIR"])
 HOST = "127.0.0.1"
 PORT = 8188
 DATA = Path(os.environ["LOCALAPPDATA"]) / "LocalEdit"
@@ -38,14 +38,25 @@ def launch():
     if listening():
         logging.info("Port %s already has a listener; existing process was not changed.", PORT)
         return
-    python = COMFY / "venv" / "Scripts" / "python.exe"
-    entry = COMFY / "main.py"
+    config_path = DATA / "comfyui.json"
+    if config_path.is_file():
+        config = json.loads(config_path.read_text(encoding="utf-8-sig"))
+    else:
+        config = {"root": os.environ["LOCAL_EDIT_COMFYUI_DIR"], "portable": False}
+    comfy = Path(config["root"])
+    python = Path(sys.executable).with_name("python.exe")
+    entry = comfy / "main.py"
     if not python.is_file() or not entry.is_file():
-        raise FileNotFoundError(f"ComfyUI with a Windows venv is not present at {COMFY}")
+        raise FileNotFoundError(f"ComfyUI runtime is incomplete at {comfy}")
     cmd = [str(python), "-s", str(entry), "--listen", HOST, "--port", str(PORT),
            "--disable-auto-launch", "--dont-print-server", "--preview-method", "taesd"]
+    if config.get("portable"):
+        cmd.append("--windows-standalone-build")
+    overlay = DATA / "setup-extra-model-paths.json"
+    if config.get("useModelOverlay") and overlay.is_file():
+        cmd.extend(["--extra-model-paths-config", str(overlay)])
     with (DATA / "comfy-server.log").open("wb") as output:
-        child = subprocess.Popen(cmd, cwd=COMFY, stdin=subprocess.DEVNULL, stdout=output,
+        child = subprocess.Popen(cmd, cwd=comfy, stdin=subprocess.DEVNULL, stdout=output,
                                  stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
     logging.info("Started ComfyUI (PID %s).", child.pid)
     deadline = time.monotonic() + 150

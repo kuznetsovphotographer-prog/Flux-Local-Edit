@@ -1,0 +1,57 @@
+{
+  "portable": {
+    "name": "ComfyUI_windows_portable_nvidia.7z",
+    "version": "v0.47.0",
+    "url": "https://github.com/Comfy-Org/ComfyUI/releases/download/v0.47.0/ComfyUI_windows_portable_nvidia.7z",
+    "size": 2107960067,
+    "sha": "8ab3f3f22161689436befe60fcc127a306577ab4eec3b524d0ef6ecd1aed8153",
+    "unpackedBudget": 10737418240
+  },
+  "models": [
+    {
+      "id": "qwen", "name": "Qwen Image 2.1 Turbo INT8", "panel": "Local Edit",
+      "nodes": ["TextEncodeQwenImage21", "QwenImage21Cache", "SaveImageAdvanced"],
+      "files": [
+        {"folder":"diffusion_models","name":"qwen_image_2.1_turbo_int8_convrot.safetensors","size":7256787829,"sha":"8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c","repo":"Comfy-Org/Qwen-Image-2.1","revision":"aacf31a6d48e707f352ecba714cee0680da3479b","path":"diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors"},
+        {"folder":"text_encoders","name":"qwen3vl_8b_int8_convrot.safetensors","size":9350798360,"sha":"8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f","repo":"Comfy-Org/Qwen-Image-2.1","revision":"aacf31a6d48e707f352ecba714cee0680da3479b","path":"text_encoders/qwen3vl_8b_int8_convrot.safetensors"},
+        {"folder":"vae","name":"qwen_image_2.1_vae_bf16.safetensors","size":675509688,"sha":"bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9","repo":"Comfy-Org/Qwen-Image-2.1","revision":"aacf31a6d48e707f352ecba714cee0680da3479b","path":"vae/qwen_image_2.1_vae_bf16.safetensors"}
+      ]
+    },
+    {
+      "id": "fill", "name": "FLUX.1 Fill Dev FP8", "panel": "Local Edit",
+      "nodes": ["DualCLIPLoader", "DifferentialDiffusion", "InpaintModelConditioning", "GrowMask", "MaskToImage", "ImageBlur"],
+      "files": [
+        {"folder":"diffusion_models","name":"flux1-fill-dev-fp8.safetensors","size":11903000000,"sha":"03e289f530df51d014f48e675a9ffa2141bc003259bf5f25d75b957e920a41ca","repo":"black-forest-labs/FLUX.1-Fill-dev","revision":"7326a96224b2513681b5d97281c83af967926bb6","path":"flux1-fill-dev.safetensors","sourceSize":23804922408,"gated":true,"convert":true},
+        {"folder":"text_encoders","name":"t5xxl_fp8_e4m3fn.safetensors","size":4893934904,"sha":"7d330da4816157540d6bb7838bf63a0f02f573fc48ca4d8de34bb0cbfd514f09","repo":"comfyanonymous/flux_text_encoders","revision":"6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5","path":"t5xxl_fp8_e4m3fn.safetensors"},
+        {"folder":"text_encoders","name":"clip_l.safetensors","size":246144152,"sha":"660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd","repo":"comfyanonymous/flux_text_encoders","revision":"6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5","path":"clip_l.safetensors"},
+        {"folder":"vae","name":"ae.safetensors","size":335304388,"sha":"afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38","repo":"black-forest-labs/FLUX.1-Fill-dev","revision":"7326a96224b2513681b5d97281c83af967926bb6","path":"ae.safetensors","gated":true}
+      ]
+    },
+    {
+      "id": "flux3", "name": "FLUX 3 Image Klein INT8", "panel": "Local Edit",
+      "nodes": ["ReferenceMultiLatent", "ConditioningZeroOut", "ImageScale", "KSampler", "VAEDecode", "SaveImageAdvanced"],
+      "files": [
+        {"folder":"diffusion_models","name":"flux3-image-klein-int8-convrot.safetensors","size":5827874779,"sha":"847d8933548afd93df4af2cac2498e70891bf28d9dae06d695f536992e168fe2","repo":"black-forest-labs/flux-3-image-klein-comfy","revision":"09192d1abae1e57e1a2fcbc5b701cd1d9e2abd51","path":"diffusion_models/flux3-image-klein-int8-convrot.safetensors","gated":true},
+        {"folder":"text_encoders","name":"qwen3vl_4b_int8_convrot.safetensors","size":4858559240,"sha":"32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c","repo":"black-forest-labs/flux-3-image-klein-comfy","revision":"09192d1abae1e57e1a2fcbc5b701cd1d9e2abd51","path":"text_encoders/qwen3vl_4b_int8_convrot.safetensors","gated":true},
+        {"folder":"vae","name":"flux3-klein-bfl-vae.safetensors","size":336211292,"sha":"868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3","repo":"black-forest-labs/flux-3-image-klein-comfy","revision":"09192d1abae1e57e1a2fcbc5b701cd1d9e2abd51","path":"vae/flux2-vae.safetensors","gated":true}
+      ]
+    },
+    {
+      "id": "flux2", "name": "FLUX.2 Klein 9B FP8", "panel": "Flux2 Klein",
+      "nodes": ["ReferenceLatent"],
+      "files": [
+        {"folder":"diffusion_models","name":"flux-2-klein-9b-fp8.safetensors","size":9433061528,"sha":"865ba09f5b4c3cbd3468a4bd3acb9fcb2f8740c54317482f0bcd4ed1d3655cee","repo":"black-forest-labs/FLUX.2-klein-9b-fp8","revision":"4d7225e69b516f7dc74779d1f6602abbe6ab4647","path":"flux-2-klein-9b-fp8.safetensors","gated":true},
+        {"folder":"text_encoders","name":"qwen_3_8b_fp8mixed.safetensors","size":8664848742,"sha":"abad16806e0cbabc54e0325d6565847443fe396d5f0be38bb3cd3fe75a1201d6","repo":"Comfy-Org/flux2-klein-9B","revision":"1138ce884c8e977cdacacbe779784fec4426bb3f","path":"split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors"},
+        {"folder":"vae","name":"flux2-vae.safetensors","size":336211292,"sha":"868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3","repo":"Comfy-Org/flux2-klein-9B","revision":"1138ce884c8e977cdacacbe779784fec4426bb3f","path":"split_files/vae/flux2-vae.safetensors"}
+      ]
+    }
+  ],
+  "legacy": {
+    "id": "com.local.photoshop.flux2-klein-edit",
+    "name": "com.local.photoshop.flux2-klein-edit_PS.ccx",
+    "version": "0.1.62",
+    "url": "https://raw.githubusercontent.com/kuznetsovphotographer-prog/flux2-klein-photoshop-plugin/34b30c4838fd58cdf8b83ca2ec26ff4061d02bbd/ccx/com.local.photoshop.flux2-klein-edit_PS.ccx",
+    "size": 53370,
+    "sha": "01057ff07ef7accdff2eacd36ab14fa32802ec54b58ed8f7605c78275de91626"
+  }
+}

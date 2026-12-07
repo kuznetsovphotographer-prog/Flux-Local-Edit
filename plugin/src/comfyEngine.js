@@ -38,16 +38,6 @@
     }
     const folder = await storage.localFileSystem.getPluginFolder();
     const scripts = await folder.getEntry("scripts");
-    let packagePath;
-    try {
-      const config = await scripts.getEntry("comfyui-path.txt");
-      packagePath = String(await config.read()).trim();
-    } catch (_) {
-      throw new Error("Start ComfyUI manually, or configure Windows autostart in plugin/scripts/comfyui-path.txt.");
-    }
-    if (!/^[a-z]:[\\/][^"\r\n]+$/i.test(packagePath)) {
-      throw new Error("comfyui-path.txt must contain one absolute Windows path to a ComfyUI folder with a venv.");
-    }
     const launcher = await scripts.getEntry("start-comfy.cmd");
     if (!launcher.nativePath) throw new Error("Local Edit’s Windows launcher does not have a local path.");
     check();
@@ -103,13 +93,14 @@
 
   async function buildWarmup(mode) {
     const mappers = {
-      edit: globalThis.Flux2WorkflowMapper,
       fill: globalThis.FluxLocalEditFillWorkflowMapper,
-      qwen: globalThis.FluxLocalEditQwenWorkflowMapper
+      qwen: globalThis.FluxLocalEditQwenWorkflowMapper,
+      flux3: globalThis.FluxLocalEditFlux3WorkflowMapper
     };
     if (!mappers[mode]) throw new Error("Unknown model for ComfyUI preload.");
     const workflow = await mappers[mode].patchWorkflow({ imageName: "synthetic.png",
-      maskName: "synthetic-mask.png", prompt: "A gray image", megapixels: 1, seed: 17, warmup: mode === "fill" });
+      maskName: "synthetic-mask.png", prompt: mode === "flux3" ? "" : "A gray image",
+      megapixels: 1, seed: 17, warmup: mode === "fill" || mode === "flux3" });
     const size = 256;
     const graph = workflow.prompt;
     for (const node of Object.values(graph)) {
@@ -132,6 +123,9 @@
   async function preload(mode, client, onProgress = () => {}) {
     const graph = await buildWarmup(mode);
     await requireIdle(client.baseUrl);
+    if (mode === "flux3") {
+      globalThis.FluxLocalEditFlux3WorkflowMapper.validateRequirements(await client.getObjectInfo(), false, true);
+    }
     const clientId = `local-edit-preload-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const early = [];
     let id, socket;

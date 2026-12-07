@@ -3,6 +3,8 @@ const fs = require("fs"), vm = require("vm"), path = require("path");
 const root = path.resolve(__dirname, "..");
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const logger = { info() {}, warn() {}, error() {} };
+const modes = ["fill", "qwen", "flux3"];
+const contextEditor = (mode) => mode === "qwen" || mode === "flux3";
 function load(ctx, name) { vm.runInContext(fs.readFileSync(path.join(root, "src", name), "utf8"), ctx, { filename: name }); }
 function base(overrides = {}) { const ctx = { console, URL, Uint8Array, setTimeout, ...overrides }; ctx.globalThis = ctx; vm.createContext(ctx); return ctx; }
 
@@ -52,11 +54,11 @@ function host(mode, failure = "", soft = false, single = false, nearby = false) 
   const events = [], documents = [], files = new Map();
   const token = { cancelled: false }; const app = { documents, activeDocument: null };
   const check = () => { if (token.cancelled) { const e = new Error("Stopped"); e.kind = "cancelled"; throw e; } };
-  const width = mode === "qwen" ? 420 : 40, height = mode === "qwen" ? 300 : 30;
+  const width = contextEditor(mode) ? 420 : 40, height = contextEditor(mode) ? 300 : 30;
   const selected = new Uint8Array(width * height);
   function rectangle(data, b, value = 255) { for (let y = b.top; y < b.bottom; y++) for (let x = b.left; x < b.right; x++) data[y * width + x] = value; }
   const rectangles = nearby ? [{ left: 4, top: 6, right: 16, bottom: 24 }, { left: 17, top: 6, right: 29, bottom: 24 }]
-    : single ? [{ left: 12, top: 10, right: 24, bottom: 20 }] : mode === "qwen"
+    : single ? [{ left: 12, top: 10, right: 24, bottom: 20 }] : contextEditor(mode)
     ? [{ left: 0, top: 0, right: 110, bottom: 23 }, { left: 180, top: 100, right: 190, bottom: 161 }, { left: 330, top: 240, right: 420, bottom: 300 }]
     : [{ left: 0, top: 0, right: 3, bottom: 4 }, { left: 14, top: 10, right: 18, bottom: 14 }, { left: 33, top: 24, right: 40, bottom: 30 }];
   rectangles.forEach((r) => rectangle(selected, r)); if (soft) selected[0] = 64;
@@ -173,29 +175,32 @@ function host(mode, failure = "", soft = false, single = false, nearby = false) 
   } }; }, async createSessionToken(file) { return file.name || "file"; } } };
   const ctx = base({ require(name) { if (name === "photoshop") return photoshop; if (name === "uxp") return { storage }; throw new Error(name); } });
   ["imageSizing.js", "selectionRegions.js", "photoshop.js", "fillBlend.js", "fillPhotoshop.js", "batchPhotoshop.js", "batchRunner.js",
-    "references.js", "editAdapter.js", "fillAdapter.js", "qwenWorkflowMapper.js", "qwenAdapter.js"].forEach((f) => load(ctx, f));
-  ctx.Flux2WorkflowMapper = { normalizeSeed: (s) => Number(s) || 123, combinePrompt: (p) => p, async patchWorkflow(opts) { return { seed: opts.seed, outputNodeId: "out", prompt: { mode, ...opts } }; } };
+    "settings.js", "references.js", "seed.js", "fillAdapter.js", "qwenWorkflowMapper.js", "qwenAdapter.js",
+    "flux3WorkflowMapper.js", "flux3Adapter.js"].forEach((f) => load(ctx, f));
   ctx.FluxLocalEditFillWorkflowMapper = { normalizeSeed: (s) => Number(s) || 123,
     async validateRequirements() { return { advanced: true, missingInpaintNodes: [] }; },
     async patchWorkflow(opts) { return { seed: opts.seed, outputNodeId: "out", prompt: { mode, ...opts } }; } };
-  function qwenInfo() {
-    const { prompt: graph } = ctx.FluxLocalEditQwenWorkflowMapper.patchWorkflow({ imageName: "fixture.png", seed: 1 });
+  function editorInfo() {
+    const mapper = mode === "qwen" ? ctx.FluxLocalEditQwenWorkflowMapper : ctx.FluxLocalEditFlux3WorkflowMapper;
+    const { prompt: graph } = mapper.patchWorkflow({ imageName: "fixture.png", referenceImageNames: ["ref1.png"], width, height, seed: 1 });
     const info = Object.fromEntries(Object.values(graph).map(({ class_type }) => [class_type, { input: { required: {} } }]));
     for (const [id, key] of [["1", "unet_name"], ["2", "clip_name"], ["3", "vae_name"]]) {
       info[graph[id].class_type].input.required[key] = [[graph[id].inputs[key]]];
     }
+    if (mode === "flux3") info.CLIPLoader.input.required.type = [["flux3"]];
     return info;
   }
   ctx.Flux2ComfyClient = { ComfyClient: class {
     async testConnection() { return {}; } async getObjectInfo() {
-      if (mode === "qwen") { events.push({ type: "qwen-validate" }); return qwenInfo(); }
+      if (contextEditor(mode)) { events.push({ type: `${mode}-validate` }); return editorInfo(); }
       return {};
     }
     async uploadImage(file, role) { assert(!file.deleted); events.push({ type: "upload", role }); return { imageName: file.name || `${role}.png` }; }
     async runPrompt(graph) {
       assert.strictEqual(app.activeDocument, source, "Original, not snapshot, must be visible during generation");
       jobsRun++; inFlight++; maxInFlight = Math.max(maxInFlight, inFlight); await Promise.resolve();
-      events.push({ type: "job", seed: mode === "qwen" ? graph["9"].inputs.noise_seed : graph.seed, graph }); source.sourceVersion = "ALREADY_EDITED";
+      const seed = mode === "qwen" ? graph["9"].inputs.noise_seed : mode === "flux3" ? graph["9"].inputs.seed : graph.seed;
+      events.push({ type: "job", seed, graph }); source.sourceVersion = "ALREADY_EDITED";
       if ((jobsRun === 2 && failure === "error") || (jobsRun === 1 && failure === "first-error")) { inFlight--; throw new Error("Comfy failure"); }
       if (jobsRun === 1 && failure === "first-cancel") token.cancelled = true;
       if (jobsRun === 2 && failure === "cancel") token.cancelled = true;
@@ -206,16 +211,17 @@ function host(mode, failure = "", soft = false, single = false, nearby = false) 
     async downloadImage() { return { file: { name: "result.png", width, height }, blob: {} }; }
   } };
   const progress = [], previews = []; let records = 0;
-  const context = { settings: { prompt: "remove person", megapixels: 1, seed: 123 }, referenceFiles: [{ name: "ref1.png" }, { name: "ref2.png" }], logger, cancelToken: token,
+  const context = { settings: { prompt: "remove person", megapixels: 1, seed: 123,
+    ...(mode === "flux3" ? { steps: 16 } : mode === "fill" ? { steps: 8 } : {}) }, referenceFiles: [{ name: "ref1.png" }, { name: "ref2.png" }], logger, cancelToken: token,
     throwIfCancelled: check, setClient() {}, setPromptId() {}, updateSelectionHint() {}, shouldRecordAction: true,
     async recordAction() { records++; }, onProgress() {}, onBatchProgress: (s) => progress.push(s), setPreview: (p) => previews.push(p) };
   return { ctx, source, rectangles, selected, documents, files, events, progress, previews, context,
     stats: () => ({ jobsRun, maxInFlight, records }),
-    adapter: { edit: ctx.FluxLocalEditEditAdapter, fill: ctx.FluxLocalEditFillAdapter, qwen: ctx.FluxLocalEditQwenAdapter }[mode] };
+    adapter: { fill: ctx.FluxLocalEditFillAdapter, qwen: ctx.FluxLocalEditQwenAdapter, flux3: ctx.FluxLocalEditFlux3Adapter }[mode] };
 }
 
 async function queues() {
-  for (const mode of ["edit", "fill", "qwen"]) for (const failure of ["", "error", "cancel", "canvas", "group", "cancel-placement"]) {
+  for (const mode of modes) for (const failure of ["", "error", "cancel", "canvas", "group", "cancel-placement"]) {
     const h = host(mode, failure);
     let result, error;
     try { result = await h.ctx.FluxLocalEditBatchRunner.run(h.context, h.adapter, mode); } catch (e) { error = e; }
@@ -224,9 +230,7 @@ async function queues() {
     else { if (error) throw error; assert.equal(result.completed, 3); }
     assert.equal(h.stats().jobsRun, failure ? 2 : 3);
     assert.equal(h.stats().maxInFlight, 1); assert.equal(h.stats().records, 1);
-    assert.equal(h.events.filter((e) => e.type === "upload" && e.role === "edit-reference").length, mode === "edit" ? 2 : 0);
-    if (mode === "edit") assert(h.events.filter((e) => e.type === "job").every(({ graph }) =>
-      graph.referenceImageNames.join(",") === "ref1.png,ref2.png"));
+    if (mode === "fill") assert(h.events.filter((e) => e.type === "job").every(({ graph }) => graph.steps === 8));
     if (mode === "qwen") {
       assert.equal(h.events.filter((e) => e.type === "upload" && e.role === "qwen-reference").length, 2);
       assert.equal(h.events.filter((e) => e.type === "qwen-validate").length, 1);
@@ -240,6 +244,19 @@ async function queues() {
         assert.equal(graph["15"].inputs.image, "ref2.png");
       }
     }
+    if (mode === "flux3") {
+      assert.equal(h.events.filter((e) => e.type === "upload" && e.role === "flux3-reference").length, 2);
+      assert.equal(h.events.filter((e) => e.type === "flux3-validate").length, 1);
+      for (const { graph } of h.events.filter((e) => e.type === "job")) {
+        assert.equal(graph["6"].inputs.text, "remove person");
+        assert.equal(graph["9"].inputs.steps, 16);
+        assert.deepStrictEqual(plain(graph["8"].inputs["images.image0"]), ["5", 0]);
+        assert.deepStrictEqual(plain(graph["8"].inputs["images.image1"]), ["13", 0]);
+        assert.deepStrictEqual(plain(graph["8"].inputs["images.image2"]), ["15", 0]);
+        assert.equal(graph["12"].inputs.image, "ref1.png");
+        assert.equal(graph["14"].inputs.image, "ref2.png");
+      }
+    }
     assert.equal(h.previews.length, expected);
     assert.equal(h.documents.length, 1, "Frozen snapshot and export duplicates must be closed");
     assert.equal(h.source.channels.length, 0, "Temporary channels must be removed");
@@ -248,20 +265,20 @@ async function queues() {
     assert(h.events.filter((e) => e.type === "png" && !e.file.includes("fill-blended")).every((e) => e.sourceVersion === "ORIGINAL"), "Later exports must not include previous results");
     if (failure !== "group") {
       const group = h.source.layers.find((l) => l.layers); assert(group); assert.equal(group.layers.length, expected);
-      assert.equal(group.name, `${{ edit: "Flux Edit", fill: "Flux Fill", qwen: "Qwen" }[mode]} - 3 regions`);
+      assert.equal(group.name, `${{ fill: "Flux Fill", qwen: "Qwen", flux3: "FLUX 3 Klein" }[mode]} - 3 regions`);
       group.layers.forEach((l, i) => {
         const mask = new Uint8Array(h.selected.length), b = h.rectangles[i];
-        const w = mode === "qwen" ? 420 : 40, ht = mode === "qwen" ? 300 : 30;
+        const w = h.source.width - (failure === "canvas" ? 1 : 0), ht = h.source.height;
         for (let y = b.top; y < b.bottom; y++) for (let x = b.left; x < b.right; x++) mask[y * w + x] = 255;
         if (mode === "fill") {
           for (let j = 0; j < mask.length; j++) assert(l.mask[j] <= mask[j], "Fill alpha must stay within its own region");
           assert.equal(l.mask[Math.floor((b.top + b.bottom) / 2) * w + Math.floor((b.left + b.right) / 2)], 255);
         } else assert.deepStrictEqual(l.mask, mask, `${mode} layer mask must match the exact selection`);
-        const target = mode === "qwen" ? [
+        const target = contextEditor(mode) ? [
           { left: 0, top: 0, right: 174, bottom: 87 },
           { left: 116, top: 36, right: 254, bottom: 225 },
           { left: 266, top: 176, right: 420, bottom: 300 }
-        ][i] : mode === "edit" ? b : { left: 0, top: 0, right: w, bottom: ht };
+        ][i] : { left: 0, top: 0, right: w, bottom: ht };
         assert.deepStrictEqual(plain(l.bounds), target, "Context placement must match original coordinates");
       });
     }
@@ -271,9 +288,6 @@ async function queues() {
 }
 
 async function shapeValidation() {
-  const rejected = host("edit", "", true);
-  await assert.rejects(() => rejected.ctx.FluxLocalEditBatchRunner.run(rejected.context, rejected.adapter, "edit"), /solid rectangles/);
-  assert.equal(rejected.stats().jobsRun, 0); assert.equal(rejected.source.channels.length, 0);
   const accepted = host("fill", "", true);
   const result = await accepted.ctx.FluxLocalEditBatchRunner.run(accepted.context, accepted.adapter, "fill");
   assert.equal(result.completed, 3);
@@ -284,15 +298,13 @@ async function shapeValidation() {
   assert.equal(qwenResult.completed, 3);
   assert.equal(qwen.source.layers.find((l) => l.layers).layers[0].mask[0], 64);
   assert(qwen.events.filter((e) => e.type === "job").every(({ graph }) => !graph["14"]));
-  const single = host("edit"); single.source.selectionData.fill(0);
-  for (let y = 2; y < 5; y++) for (let x = 3; x < 6; x++) single.source.selectionData[y * 40 + x] = 255;
-  const one = await single.ctx.FluxLocalEditBatchRunner.run(single.context, single.adapter, "edit");
-  assert.equal(one.completed, 1); assert.equal(single.stats().jobsRun, 1);
-  assert.deepStrictEqual(plain(single.source.layers.find((l) => l.layers).layers[0].bounds), { left: 3, top: 2, right: 6, bottom: 5 });
+  const flux3 = host("flux3", "", true);
+  assert.equal((await flux3.ctx.FluxLocalEditBatchRunner.run(flux3.context, flux3.adapter, "flux3")).completed, 3);
+  assert.equal(flux3.source.layers.find((l) => l.layers).layers[0].mask[0], 64);
 }
 
 async function firstFailureAndEmpty() {
-  for (const mode of ["edit", "fill", "qwen"]) for (const failure of ["first-error", "first-cancel"]) {
+  for (const mode of modes) for (const failure of ["first-error", "first-cancel"]) {
     const h = host(mode, failure);
     await assert.rejects(() => h.ctx.FluxLocalEditBatchRunner.run(h.context, h.adapter, mode));
     assert.equal(h.stats().jobsRun, 1); assert.equal(h.previews.length, 0);
@@ -309,7 +321,7 @@ async function firstFailureAndEmpty() {
 async function synchronousApiRegression() {
   // Photoshop Layer.delete is void. Some native cleanup APIs also expose sync results.
   // Cleanup must work with both return styles and never overwrite the primary error.
-  for (const mode of ["edit", "fill", "qwen"]) {
+  for (const mode of modes) {
     const h = host(mode, "transform");
     let failed;
     try { await h.ctx.FluxLocalEditBatchRunner.run(h.context, h.adapter, mode); } catch (error) { failed = error; }
@@ -323,10 +335,10 @@ async function synchronousApiRegression() {
     assert.deepStrictEqual(h.source.selectionData, h.selected);
     assert([...h.files.values()].every((file) => file.deleted));
   }
-  const broken = host("edit", "capture");
-  await assert.rejects(() => broken.ctx.FluxLocalEditBatchRunner.run(broken.context, broken.adapter, "edit"), /Synthetic selection capture failure/);
+  const broken = host("fill", "capture");
+  await assert.rejects(() => broken.ctx.FluxLocalEditBatchRunner.run(broken.context, broken.adapter, "fill"), /Synthetic selection capture failure/);
   assert.equal(broken.source.channels.length, 0); assert.equal(broken.documents.length, 1);
-  const pluginSources = ["photoshop.js", "fillPhotoshop.js", "batchPhotoshop.js", "editAdapter.js", "fillAdapter.js", "qwenAdapter.js"];
+  const pluginSources = ["photoshop.js", "fillPhotoshop.js", "batchPhotoshop.js", "fillAdapter.js", "qwenAdapter.js", "flux3Adapter.js"];
   for (const file of pluginSources) {
     const source = fs.readFileSync(path.join(root, "src", file), "utf8");
     assert.doesNotMatch(source, /\.(?:delete|remove)\(\)\.catch\(/, `${file}: native void API must not be chained to catch`);
@@ -334,7 +346,7 @@ async function synchronousApiRegression() {
 }
 
 async function clippingAndNativeErrorRegression() {
-  for (const mode of ["edit", "fill", "qwen"]) {
+  for (const mode of modes) {
     const normal = host(mode);
     const completed = await normal.ctx.FluxLocalEditBatchRunner.run(normal.context, normal.adapter, mode);
     assert.equal(completed.completed, 3);
@@ -385,7 +397,7 @@ async function openFillSingle() {
 }
 
 async function engineReadiness() {
-  for (const mode of ["edit", "fill", "qwen"]) {
+  for (const mode of modes) {
     const normal = host(mode);
     let calls = 0;
     normal.context.ensureEngine = async (check) => {
@@ -409,11 +421,11 @@ async function engineReadiness() {
 }
 
 async function nearbyMasks() {
-  for (const mode of ["edit", "fill", "qwen"]) {
+  for (const mode of modes) {
     const h = host(mode, "", false, false, true);
     const w = h.source.width;
     const hole = 12 * w + 8;
-    if (mode === "qwen") h.selected[hole] = h.source.selectionData[hole] = 0;
+    if (contextEditor(mode)) h.selected[hole] = h.source.selectionData[hole] = 0;
     const result = await h.ctx.FluxLocalEditBatchRunner.run(h.context, h.adapter, mode);
     assert.equal(result.completed, 2);
     const order = h.events.filter((event) => ["job", "place", "mask"].includes(event.type)).map((event) => event.type);
@@ -430,9 +442,9 @@ async function nearbyMasks() {
     }
     assert.equal(at(second, 20), 255);
     assert.equal(at(first, 16) + at(second, 16), 0, "The one-pixel gap stays intact");
-    if (mode === "qwen") {
+    if (contextEditor(mode)) {
       assert.equal(first.mask[hole], 0, "A hole stays protected");
-      assert.equal(first.mask[hole + 1], 255, "Do not feather the pixels around a Qwen hole");
+      assert.equal(first.mask[hole + 1], 255, "Do not feather the pixels around a hole in an edit mask");
     }
     for (let i = 0; i < first.mask.length; i++) assert(!(first.mask[i] && second.mask[i]), "Adjacent softened masks must never overlap");
     assert.deepStrictEqual(h.source.selectionData, h.selected);
@@ -440,7 +452,7 @@ async function nearbyMasks() {
 }
 
 async function singleEditMasks() {
-  for (const mode of ["edit", "qwen"]) for (const tall of [false, true]) {
+  for (const mode of ["qwen", "flux3"]) for (const tall of [false, true]) {
     const h = host(mode, "", false, true);
     const w = h.source.width;
     const box = { left: 36, top: 2, right: 38, bottom: 29 };
@@ -452,11 +464,10 @@ async function singleEditMasks() {
     assert.equal((await h.ctx.FluxLocalEditBatchRunner.run(h.context, h.adapter, mode)).completed, 1);
     const result = h.source.layers.find((layer) => layer.layers).layers[0];
     assert.deepStrictEqual(result.mask, h.selected);
-    if (tall && mode === "edit") assert.deepStrictEqual(plain(result.bounds), box);
-    if (tall && mode === "qwen") assert(result.bounds.right - result.bounds.left > box.right - box.left);
+    if (tall) assert(result.bounds.right - result.bounds.left > box.right - box.left);
     assert.deepStrictEqual(h.source.selectionData, h.selected);
   }
-  const standalone = host("edit", "", false, true);
+  const standalone = host("fill", "", false, true);
   const ps = standalone.ctx.Flux2Photoshop;
   const selection = await ps.getSolidSelection();
   const layer = await ps.placeResultLayer({ name: "result.png" }, selection, logger);
@@ -466,5 +477,5 @@ async function singleEditMasks() {
 
 (async () => {
   for (const test of [components, queues, shapeValidation, firstFailureAndEmpty, synchronousApiRegression, clippingAndNativeErrorRegression, engineReadiness, openFillSingle, nearbyMasks, singleEditMasks]) { await test(); console.log(`PASS batch ${test.name}`); }
-  console.log("PASS 250 component fuzz cases, Edit/Fill/Qwen queues, grouping, coordinates, masks, cancellation and cleanup. Host verification still required.");
+  console.log("PASS 250 component fuzz cases, Fill/Qwen/FLUX 3 queues, grouping, coordinates, masks, cancellation and cleanup. Host verification still required.");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

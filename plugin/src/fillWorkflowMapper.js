@@ -48,6 +48,7 @@
     const maskName = String(options && options.maskName || "").trim();
     const promptText = String(options && options.prompt != null ? options.prompt : "");
     const seed = normalizeSeed(options && options.seed);
+    const steps = globalThis.FluxLocalEditSettings.normalizeSteps("fill", options?.steps);
     const warmup = Boolean(options && options.warmup);
     const profile = options && options.profile;
     const advanced = Boolean(options && options.advanced);
@@ -133,7 +134,7 @@
     prompt[ids.ksampler] = node("KSampler", {
       model: ref(ids.differentialDiffusion, 0),
       seed,
-      steps: defaults.steps,
+      steps,
       cfg: defaults.cfg,
       sampler_name: defaults.samplerName,
       scheduler: defaults.scheduler,
@@ -162,7 +163,7 @@
       filename_prefix: defaults.outputPrefix
     }, "Photoshop Fill output");
 
-    return { prompt, seed, outputNodeId: ids.saveImage, defaults };
+    return { prompt, seed, outputNodeId: ids.saveImage, defaults, steps };
   }
 
   async function patchWorkflow(options) {

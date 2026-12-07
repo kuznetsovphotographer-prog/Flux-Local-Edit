@@ -52,7 +52,7 @@
 
   function patchWorkflow({ imageName, referenceImageName, referenceImageNames, prompt, megapixels, seed }) {
     if (!imageName) throw new Error("No Photoshop region was uploaded for Qwen.");
-    const noiseSeed = globalThis.Flux2WorkflowMapper.normalizeSeed(seed);
+    const noiseSeed = globalThis.LocalEditSeed.normalizeSeed(seed);
     const node = (class_type, inputs) => ({ class_type, inputs });
     const graph = {
       "1": node("UNETLoader", { unet_name: MODEL, weight_dtype: "default" }),

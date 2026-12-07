@@ -105,14 +105,15 @@ button {
 .engine-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   margin: -4px 0 2px;
-  min-height: 24px;
+  min-height: 26px;
 }
 
 .engine-status {
   display: flex;
   align-items: center;
+  flex: 0 1 auto;
   min-width: 0;
   color: var(--ps-text);
   font-size: 10px;
@@ -138,23 +139,62 @@ button {
 .engine-status[data-state="ready"] .engine-dot { background: #62af87; }
 .engine-status[data-state="error"] .engine-dot { background: #d97070; }
 
+.prompt-settings,
 .engine-actions {
   display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
   flex: 0 0 auto;
-  margin-left: 8px;
 }
 
-.engine-actions .engine-action-wrap {
-  width: 28px;
-  min-width: 28px;
-  max-width: 28px;
-  height: 24px;
-  min-height: 24px;
-  max-height: 24px;
+.prompt-settings {
+  margin-left: auto;
 }
 
+.engine-actions {
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+.engine-actions .engine-action-wrap,
+.prompt-settings .engine-action-wrap {
+  width: 32px;
+  min-width: 32px;
+  max-width: 32px;
+  height: 26px;
+  min-height: 26px;
+  max-height: 26px;
+  flex: 0 0 32px;
+}
+
+.toolbar-option {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.toolbar-label {
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.toolbar-option .toolbar-label { margin-right: 6px; }
+#stepsControl:not([hidden]) + .toolbar-resolution,
 .engine-action-wrap + .engine-action-wrap { margin-left: 6px; }
+.engine-actions .engine-action-wrap > .ps-button,
+.prompt-settings .engine-action-wrap > .ps-button {
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
 .engine-action-wrap .button-visual { height: auto; padding: 0; }
+.engine-action-wrap .toolbar-number {
+  display: block;
+  line-height: 24px;
+  text-align: center;
+  white-space: nowrap;
+}
 
 .engine-progress {
   height: 4px;
@@ -576,115 +616,6 @@ label {
   font-weight: 500;
 }
 
-.mp-editor {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-
-.mp-dropdown {
-  position: relative;
-  left: -6px;
-  z-index: 1000;
-  width: 44px;
-  height: 28px;
-  flex: 0 0 44px;
-  overflow: hidden;
-  border: 1px solid var(--ps-button-border);
-  border-radius: var(--ps-radius-control);
-  background: var(--ps-button-bg);
-  cursor: pointer;
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease;
-}
-
-.mp-dropdown:hover,
-.mp-dropdown:focus-within,
-.mp-dropdown.is-hovered {
-  border-color: var(--ps-button-border-hover);
-  background: var(--ps-button-hover);
-}
-
-.mp-readout {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  width: 100% !important;
-  min-width: 0 !important;
-  max-width: none !important;
-  height: 100% !important;
-  min-height: 0 !important;
-  max-height: none !important;
-  padding: 0 !important;
-  border: 0;
-  background: transparent;
-  opacity: 0;
-  cursor: pointer !important;
-  pointer-events: auto !important;
-}
-
-.mp-button-visual {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ps-text);
-  font-family: var(--ps-font);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1;
-  pointer-events: none;
-}
-
-.mp-button-visual * {
-  pointer-events: none;
-}
-
-#targetReadoutValue {
-  position: absolute;
-  top: 5px;
-  left: 13px;
-  width: 6px;
-  height: 12px;
-  display: block;
-  line-height: 1;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.mp-chevron-visual-icon {
-  position: absolute;
-  top: 11px;
-  left: 23px;
-  width: 6px;
-  height: 6px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.25;
-  pointer-events: none;
-}
-
-.mp-dropdown.is-fractional #targetReadoutValue {
-  left: 8px;
-  width: 17px;
-}
-
-.mp-dropdown.is-fractional .mp-chevron-visual-icon {
-  left: 29px;
-}
-
-.mp-unit {
-  color: var(--ps-text);
-  font-size: 12px;
-  font-weight: 500;
-}
-
 .mp-menu {
   position: absolute;
   top: 0;
@@ -791,10 +722,6 @@ textarea.is-menu-suppressed {
 textarea:focus {
   border-color: var(--ps-focus);
   box-shadow: 0 0 0 1px var(--ps-focus);
-}
-
-textarea::placeholder {
-  color: #777777;
 }
 
 .document-stack {

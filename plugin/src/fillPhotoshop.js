@@ -533,7 +533,7 @@
         await fitLayerToBounds(placedLayer, session.contextBounds, logger);
         check();
         const blend = globalThis.FluxLocalEditFillBlend;
-        // Qwen has no Fill inputMask and always reloads its exact saved selection.
+        // Context editors have no Fill inputMask and reload their exact saved selection.
         const mask = session.inputMask && (session.strictMask ? blend.innerLayerMask(session.inputMask, session) :
           blend.layerMask(session.inputMask, session));
         const useBlendMask = mask && mask !== session.inputMask;
@@ -570,6 +570,10 @@
 
   function placeQwenResult(resultFile, session, logger, check = () => {}) {
     return placeMaskedResult(resultFile, session, logger, check, "Qwen");
+  }
+
+  function placeFlux3Result(resultFile, session, logger, check = () => {}) {
+    return placeMaskedResult(resultFile, session, logger, check, "FLUX 3 Klein");
   }
 
   async function diagnosticMaskRoundTrip(settings, logger) {
@@ -617,6 +621,7 @@
     getSelectionContext,
     placeFillResult,
     placeQwenResult,
+    placeFlux3Result,
     removeLayerById,
     restoreFillSession
   };

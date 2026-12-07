@@ -2,7 +2,7 @@
   async function run(context, adapter, mode) {
     const ps = globalThis.FluxLocalEditBatchPhotoshop;
     const check = () => context.throwIfCancelled(context.cancelToken);
-    const baseSeed = globalThis.Flux2WorkflowMapper.normalizeSeed(context.settings.seed);
+    const baseSeed = globalThis.LocalEditSeed.normalizeSeed(context.settings.seed);
     let session = null;
     const results = [];
     const referenceCache = {};

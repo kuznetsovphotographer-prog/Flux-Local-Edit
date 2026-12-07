@@ -15,45 +15,48 @@
   let currentPromptId = "";
   let cancelToken = null;
   let lastProgrammaticPasteAt = 0;
-  let activeMode = "edit";
+  let activeMode = globalThis.FluxLocalEditSettings.DEFAULTS.activeMode;
+  const stepPrefs = globalThis.FluxLocalEditSettings.STEP_PREFS;
+  let modeSteps = {
+    fillSteps: globalThis.FluxLocalEditSettings.DEFAULTS.fillSteps,
+    flux3Steps: globalThis.FluxLocalEditSettings.DEFAULTS.flux3Steps
+  };
+  const NUMBER_MENUS = { mp: ["mpMenu", "targetReadout"], steps: ["stepsMenu", "stepsReadout"] };
   let modePrompts = {
-    edit: globalThis.FluxLocalEditSettings.DEFAULTS.editPrompt,
     fill: globalThis.FluxLocalEditSettings.DEFAULTS.fillPrompt,
-    qwen: globalThis.FluxLocalEditSettings.DEFAULTS.qwenPrompt
+    qwen: globalThis.FluxLocalEditSettings.DEFAULTS.qwenPrompt,
+    flux3: globalThis.FluxLocalEditSettings.DEFAULTS.flux3Prompt
   };
 
   const MEGAPIXELS_MIN = 1;
   const MEGAPIXELS_MAX = 4; // Сохраняем подтвержденный диапазон удаленного MP-слайдера.
   const MEGAPIXELS_PRECISION = 100;
   const ACTION_METHOD_NAMES = {
-    edit: "fluxLocalEditGenerateEditActionHandler",
     fill: "fluxLocalEditGenerateFillActionHandler",
-    qwen: "fluxLocalEditGenerateQwenActionHandler"
+    qwen: "fluxLocalEditGenerateQwenActionHandler",
+    flux3: "fluxLocalEditGenerateFlux3ActionHandler"
   };
   const MODE_METADATA = {
-    edit: {
-      label: "Edit",
-      displayName: "FLUX.2 Klein",
-      displayDetail: "Image editing · 9B FP8",
-      modelLabel: "FLUX.2 Klein 9B FP8",
-      modelFile: "flux-2-klein-9b-fp8.safetensors",
-      placeholder: "Type your text prompt here to generate a new layer..."
-    },
     fill: {
       label: "Fill",
       displayName: "FLUX.1 Fill",
       displayDetail: "Inpainting · Dev FP8",
       modelLabel: "FLUX.1 Fill Dev FP8",
-      modelFile: "flux1-fill-dev-fp8.safetensors",
-      placeholder: "Optional: describe the change, or leave blank to fill from surroundings."
+      modelFile: "flux1-fill-dev-fp8.safetensors"
     },
     qwen: {
       label: "Qwen",
       displayName: "Qwen Image 2.1 Turbo",
       displayDetail: "Image editing · INT8",
       modelLabel: "Qwen Image 2.1 Turbo INT8",
-      modelFile: "qwen_image_2.1_turbo_int8_convrot.safetensors",
-      placeholder: "Describe the edit. References are <image2> and <image3>."
+      modelFile: "qwen_image_2.1_turbo_int8_convrot.safetensors"
+    },
+    flux3: {
+      label: "FLUX 3 Klein",
+      displayName: "FLUX 3 Image Klein",
+      displayDetail: "Image editing · Distilled INT8",
+      modelLabel: "FLUX 3 Image Klein Distilled INT8",
+      modelFile: "flux3-image-klein-int8-convrot.safetensors"
     }
   };
   const DIRECT_REFERENCE_EXTENSIONS = ["png", "jpg", "jpeg", "jpe", "jfif", "webp", "gif", "bmp"];
@@ -478,6 +481,7 @@
         ? source[promptKey]
         : modePrompts[mode];
     const merged = { ...globalThis.FluxLocalEditSettings.DEFAULTS, ...source };
+    const stepKey = stepPrefs[mode];
     return {
       mode,
       comfyUrl: globalThis.FluxLocalEditSettings.DEFAULTS.comfyUrl,
@@ -486,7 +490,8 @@
       seed: merged.seed == null || merged.seed === "" ? "random" : merged.seed,
       autoPlace: true,
       prompt: String(prompt == null ? "" : prompt),
-      negativePrompt: ""
+      negativePrompt: "",
+      ...(stepKey ? { steps: globalThis.FluxLocalEditSettings.normalizeSteps(mode, source.steps ?? source[stepKey]) } : {})
     };
   }
 
@@ -505,12 +510,12 @@
     if (readout) {
       readout.dataset.value = String(megapixels);
       readout.setAttribute("aria-label", `${megapixels} megapixels`);
-      readout.parentElement.classList.toggle("is-fractional", String(megapixels).includes("."));
+      readout.title = `${megapixels} MP`;
     }
     if (readoutValue) {
       readoutValue.textContent = String(megapixels);
     }
-    document.querySelectorAll(".mp-option").forEach((option) => {
+    document.querySelectorAll("#mpMenu .mp-option").forEach((option) => {
       const isSelected = Number(option.dataset.value) === megapixels;
       option.classList.toggle("is-selected", isSelected);
       option.setAttribute("aria-selected", isSelected ? "true" : "false");
@@ -518,20 +523,22 @@
     return megapixels;
   }
 
-  function closeMegapixelsMenu() {
-    const menu = $("mpMenu");
-    const readout = $("targetReadout");
+  function closeNumberMenu(kind = "mp") {
+    const [menuId, readoutId] = NUMBER_MENUS[kind];
+    const menu = $(menuId);
+    const readout = $(readoutId);
     if (!menu || !readout) {
       return;
     }
     menu.hidden = true;
-    setPromptMenuBackdropVisible(false);
+    syncPromptMenuBackdrop();
     readout.setAttribute("aria-expanded", "false");
   }
 
-  function positionMegapixelsMenu() {
-    const menu = $("mpMenu");
-    const readout = $("targetReadout");
+  function positionNumberMenu(kind) {
+    const [menuId, readoutId] = NUMBER_MENUS[kind];
+    const menu = $(menuId);
+    const readout = $(readoutId);
     const panel = document.querySelector(".panel-content");
     if (!menu || !readout || !panel) {
       return;
@@ -543,40 +550,78 @@
     menu.style.right = `${Math.max(0, Math.round(panelBounds.right - readoutBounds.right))}px`;
   }
 
-  function setPromptMenuBackdropVisible(isVisible) {
+  function syncPromptMenuBackdrop() {
     const input = $("promptInput");
     const backdrop = $("promptMenuBackdrop");
     if (!input || !backdrop) {
       return;
     }
 
-    const shouldShow = isVisible && !input.hidden;
-    backdrop.textContent = input.value || "";
+    const shouldShow = !input.hidden && ["modeMenu", "mpMenu", "stepsMenu"].some((id) => {
+      const menu = $(id);
+      return menu && !menu.hidden;
+    });
+    backdrop.textContent = shouldShow ? input.value : "";
     backdrop.hidden = !shouldShow;
     input.classList.toggle("is-menu-suppressed", shouldShow);
   }
 
-  function toggleMegapixelsMenu() {
-    const menu = $("mpMenu");
-    const readout = $("targetReadout");
-    if (!menu || !readout) {
+  function toggleNumberMenu(kind) {
+    const [menuId, readoutId] = NUMBER_MENUS[kind];
+    const menu = $(menuId);
+    const readout = $(readoutId);
+    if (!menu || !readout || (kind === "steps" && (!stepPrefs[activeMode] || isGenerating))) {
       return;
     }
     const shouldOpen = menu.hidden;
     if (shouldOpen) {
       closeModeMenu();
-      positionMegapixelsMenu();
+      closeNumberMenu(kind === "steps" ? "mp" : "steps");
+      positionNumberMenu(kind);
     }
     menu.hidden = !shouldOpen;
-    setPromptMenuBackdropVisible(shouldOpen);
+    syncPromptMenuBackdrop();
     readout.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
   }
 
   function chooseMegapixels(value) {
     setMegapixelsValue(value);
-    closeMegapixelsMenu();
+    closeNumberMenu();
     saveCurrentSettings();
     refreshSelectionHint();
+  }
+
+  function updateStepsUi() {
+    const control = $("stepsControl");
+    if (!control) return;
+    const key = stepPrefs[activeMode];
+    const enabled = Boolean(key);
+    control.hidden = !enabled;
+    const readout = $("stepsReadout");
+    readout.disabled = isGenerating;
+    readout.parentElement?.classList.toggle("is-disabled", isGenerating);
+    if (!enabled) {
+      closeNumberMenu("steps");
+      return;
+    }
+    const steps = modeSteps[key];
+    $("stepsReadoutValue").textContent = String(steps);
+    readout.setAttribute("aria-label", `Sampling steps: ${steps}`);
+    readout.title = `Sampling steps: ${steps}`;
+    document.querySelectorAll("#stepsMenu .mp-option").forEach((option) => {
+      const selected = Number(option.dataset.value) === steps;
+      option.classList.toggle("is-selected", selected);
+      option.setAttribute("aria-selected", String(selected));
+    });
+  }
+
+  function chooseSteps(value) {
+    const key = stepPrefs[activeMode];
+    if (!key || isGenerating) return;
+    modeSteps[key] = globalThis.FluxLocalEditSettings.normalizeSteps(activeMode, value);
+    closeNumberMenu("steps");
+    updateStepsUi();
+    saveCurrentSettings();
   }
 
   function positionModeMenu() {
@@ -600,7 +645,7 @@
     menu.hidden = true;
     button.setAttribute("aria-expanded", "false");
     if (trigger) trigger.classList.remove("is-open");
-    setPromptMenuBackdropVisible(false);
+    syncPromptMenuBackdrop();
   }
 
   function toggleModeMenu() {
@@ -609,12 +654,13 @@
     const trigger = $("modeTriggerWrap");
     if (!menu || !button || isGenerating) return;
     const shouldOpen = menu.hidden;
-    closeMegapixelsMenu();
+    closeNumberMenu();
+    closeNumberMenu("steps");
     if (shouldOpen) positionModeMenu();
     menu.hidden = !shouldOpen;
     button.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
     if (trigger) trigger.classList.toggle("is-open", shouldOpen);
-    setPromptMenuBackdropVisible(shouldOpen);
+    syncPromptMenuBackdrop();
   }
 
   function updateModeUi() {
@@ -623,7 +669,6 @@
     const modeName = $("pluginModeName");
     const model = $("modelIndicator");
     const modeButton = $("modeMenuButton");
-    const prompt = $("promptInput");
     const referencePanel = $("referencePanel");
     if (modeName) modeName.textContent = metadata.displayName;
     if (model) {
@@ -638,10 +683,8 @@
         `Choose model. Active model: ${metadata.modelLabel}. File ${metadata.modelFile}.`
       );
     }
-    if (prompt) {
-      prompt.placeholder = metadata.placeholder;
-      setPromptText(modePrompts[activeMode]);
-    }
+    setPromptText(modePrompts[activeMode]);
+    updateStepsUi();
     if (referencePanel) referencePanel.hidden = activeMode === "fill";
     document.querySelectorAll(".mode-card").forEach((card) => {
       const selected = card.dataset.mode === activeMode;
@@ -683,6 +726,7 @@
     return normalizeGenerationSettings({
       megapixels,
       prompt: modePrompts[mode],
+      ...modeSteps,
       seed: "random"
     }, mode);
   }
@@ -694,10 +738,11 @@
     const merged = globalThis.FluxLocalEditSettings.normalize(settings);
     activeMode = merged.activeMode;
     modePrompts = {
-      edit: merged.editPrompt,
       fill: merged.fillPrompt,
-      qwen: merged.qwenPrompt
+      qwen: merged.qwenPrompt,
+      flux3: merged.flux3Prompt
     };
+    modeSteps = { fillSteps: merged.fillSteps, flux3Steps: merged.flux3Steps };
     setMegapixelsValue(merged.megapixels);
     updateModeUi();
   }
@@ -709,9 +754,10 @@
       comfyUrl: globalThis.FluxLocalEditSettings.DEFAULTS.comfyUrl,
       megapixels: hasPanelDom() ? getMegapixelsValue() : globalThis.FluxLocalEditSettings.DEFAULTS.megapixels,
       roundingMultiple: 16,
-      editPrompt: modePrompts.edit,
       fillPrompt: modePrompts.fill,
-      qwenPrompt: modePrompts.qwen
+      qwenPrompt: modePrompts.qwen,
+      flux3Prompt: modePrompts.flux3,
+      ...modeSteps
     });
   }
 
@@ -770,11 +816,13 @@
     const modeTrigger = $("modeTriggerWrap");
     isGenerating = isBusy;
     updateEngineControls();
+    updateStepsUi();
     if (modeButton) modeButton.disabled = isBusy;
     if (modeTrigger) modeTrigger.classList.toggle("is-disabled", isBusy);
     if (isBusy) {
       closeModeMenu();
-      closeMegapixelsMenu();
+      closeNumberMenu();
+      closeNumberMenu("steps");
     }
     if (!button) {
       return;
@@ -842,16 +890,13 @@
 
   function updatePromptReferenceState() {
     const input = $("promptInput");
-    const menu = $("mpMenu");
     if (!input) {
       return;
     }
     input.hidden = false;
     input.disabled = false;
     input.removeAttribute("readonly");
-    if (!menu || menu.hidden) {
-      input.classList.remove("is-menu-suppressed");
-    }
+    syncPromptMenuBackdrop();
   }
 
   function updateReferencePreview() {
@@ -894,7 +939,8 @@
     if (isGenerating || isChoosingReference || !attachedReferences[index]) return;
     const [removed] = attachedReferences.splice(index, 1);
     if (removed.url) URL.revokeObjectURL(removed.url);
-    closeMegapixelsMenu();
+    closeNumberMenu();
+    closeNumberMenu("steps");
     updateReferencePreview();
     $("referenceToggle").focus();
   }
@@ -948,22 +994,10 @@
       updateMegapixelsReadout(settings);
       return;
     }
-    if (mode === "qwen") {
-      const target = globalThis.FluxLocalEditQwenWorkflowMapper.targetSize(selection.width, selection.height, settings.megapixels);
-      sizeHint.textContent = `Qwen context ${selection.width} x ${selection.height}px; render ${target.width} x ${target.height}px. Original selection becomes the layer mask.`;
-      updateMegapixelsReadout(settings);
-      return;
-    }
-    const target = globalThis.Flux2ImageSizing.computeTargetSize(
-      selection.width,
-      selection.height,
-      settings.megapixels,
-      settings.roundingMultiple
-    );
+    const mapper = mode === "qwen" ? globalThis.FluxLocalEditQwenWorkflowMapper : globalThis.FluxLocalEditFlux3WorkflowMapper;
+    const target = mapper.targetSize(selection.width, selection.height, settings.megapixels);
+    sizeHint.textContent = `${MODE_METADATA[mode].label} context ${selection.width} x ${selection.height}px; render ${target.width} x ${target.height}px. Original selection becomes the layer mask.`;
     updateMegapixelsReadout(settings);
-    sizeHint.textContent =
-      `Render ${target.targetWidth} x ${target.targetHeight}px (${target.targetMegapixels.toFixed(2)} MP). ` +
-      `Final layer returns to ${selection.width} x ${selection.height}px.`;
   }
 
   async function refreshSelectionHint() {
@@ -1015,13 +1049,15 @@
 
   function actionInfoFromSettings(settings, seed, mode) {
     const normalized = normalizeGenerationSettings(settings, mode);
+    const stepKey = stepPrefs[normalized.mode];
     return {
       mode: normalized.mode,
       prompt: normalized.prompt,
       megapixels: normalized.megapixels,
       roundingMultiple: 16,
       seed: seed == null ? normalized.seed : seed,
-      comfyUrl: globalThis.FluxLocalEditSettings.DEFAULTS.comfyUrl
+      comfyUrl: globalThis.FluxLocalEditSettings.DEFAULTS.comfyUrl,
+      ...(stepKey ? { [stepKey]: normalized.steps } : {})
     };
   }
 
@@ -1083,9 +1119,9 @@
 
     try {
       const adapters = {
-        edit: globalThis.FluxLocalEditEditAdapter,
         fill: globalThis.FluxLocalEditFillAdapter,
-        qwen: globalThis.FluxLocalEditQwenAdapter
+        qwen: globalThis.FluxLocalEditQwenAdapter,
+        flux3: globalThis.FluxLocalEditFlux3Adapter
       };
       const adapter = adapters[requestedMode];
       if (!adapter || typeof adapter.run !== "function") {
@@ -1141,7 +1177,7 @@
         activeLogger.warn("Generation stopped by user.");
       } else {
         const message = error && error.message || String(error);
-        console.error("Local Edit 0.3.2", error.phase || "", error.stack || error);
+        console.error("Local Edit", error.phase || "", error.stack || error);
         if (/out of memory|cuda.*memory|allocation/i.test(message)) {
           activeLogger.error(`${message} Reduce MP and try again.`);
         } else {
@@ -1320,10 +1356,9 @@
     }
   }
 
-  globalThis[ACTION_METHOD_NAMES.edit] = async function fluxLocalEditRecordedEdit(executionContext, info) {
-    const settings = normalizeGenerationSettings(info, "edit");
-    const result = await runGenerate({ source: "action", mode: "edit", settings });
-    return actionInfoFromSettings(settings, result && result.seed || settings.seed, "edit");
+  // Old Photoshop Actions must not silently execute with another model.
+  globalThis.fluxLocalEditGenerateEditActionHandler = async function fluxLocalEditRecordedEdit() {
+    throw new Error("FLUX.2 Klein was removed from Local Edit. Re-record this action using FLUX 3, Qwen, or Fill.");
   };
 
   globalThis[ACTION_METHOD_NAMES.fill] = async function fluxLocalEditRecordedFill(executionContext, info) {
@@ -1338,10 +1373,17 @@
     return actionInfoFromSettings(settings, result && result.seed || settings.seed, "qwen");
   };
 
+  globalThis[ACTION_METHOD_NAMES.flux3] = async function fluxLocalEditRecordedFlux3(executionContext, info) {
+    const settings = normalizeGenerationSettings(info, "flux3");
+    const result = await runGenerate({ source: "action", mode: "flux3", settings });
+    return actionInfoFromSettings(settings, result && result.seed || settings.seed, "flux3");
+  };
+
   function attachEvents() {
     bindSurfaceHover($("generateBtn"), $("generateBtn").parentElement);
     bindSurfaceHover($("referenceToggle"), $("referenceToggle").parentElement);
-    bindSurfaceHover($("targetReadout"), document.querySelector(".mp-dropdown"));
+    bindSurfaceHover($("targetReadout"), $("targetReadout").parentElement);
+    bindSurfaceHover($("stepsReadout"), $("stepsReadout").parentElement);
     bindSurfaceHover($("modeMenuButton"), $("modeTriggerWrap"));
 
     $("modeMenuButton").addEventListener("click", (event) => {
@@ -1385,36 +1427,44 @@
       button.addEventListener("click", () => removeReference(Number(button.dataset.removeReference)));
     });
 
-    $("targetReadout").addEventListener("click", (event) => {
-      event.stopPropagation();
-      toggleMegapixelsMenu();
-    });
-    document.querySelectorAll(".mp-option").forEach((option) => {
-      option.addEventListener("click", (event) => {
+    for (const [kind, choose] of [["mp", chooseMegapixels], ["steps", chooseSteps]]) {
+      const [menuId, readoutId] = NUMBER_MENUS[kind];
+      $(readoutId).addEventListener("click", (event) => {
         event.stopPropagation();
-        chooseMegapixels(option.dataset.value);
+        toggleNumberMenu(kind);
       });
-      option.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
+      document.querySelectorAll(`#${menuId} .mp-option`).forEach((option) => {
+        option.addEventListener("click", (event) => {
           event.stopPropagation();
-          chooseMegapixels(option.dataset.value);
-        }
+          choose(option.dataset.value);
+        });
+        option.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            event.stopPropagation();
+            choose(option.dataset.value);
+          }
+        });
       });
-    });
+    }
     document.addEventListener("click", () => {
-      closeMegapixelsMenu();
+      closeNumberMenu();
+      closeNumberMenu("steps");
       closeModeMenu();
     });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
-        closeMegapixelsMenu();
+        closeNumberMenu();
+        closeNumberMenu("steps");
         closeModeMenu();
       }
     });
     window.addEventListener("resize", () => {
       if (!$("mpMenu").hidden) {
-        positionMegapixelsMenu();
+        positionNumberMenu("mp");
+      }
+      if (!$("stepsMenu").hidden) {
+        positionNumberMenu("steps");
       }
       if (!$("modeMenu").hidden) {
         positionModeMenu();
@@ -1463,6 +1513,6 @@
     attachEvents();
     refreshSelectionHint();
     refreshEngineStatus();
-    logger.info("Ready: Local Edit 0.4.0. Choose a model, select regions, then click Generate.");
+    logger.info("Ready: Local Edit 0.6.1. Choose a model, select regions, then click Generate.");
   });
 })();

@@ -8,24 +8,12 @@ const root = path.resolve(__dirname, "..");
 const entry = (file) => ({ nativePath: file, getEntry: (name) => entry(path.join(file, name)), read: () => fs.readFileSync(file, "utf8") });
 const fakeJson = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 
-function setup(request, openPath, ws = globalThis.WebSocket, autostartPath = "C:\\Apps\\ComfyUI") {
+function setup(request, openPath, ws = globalThis.WebSocket) {
   const context = vm.createContext({ console, setTimeout, clearTimeout, fetch: request, WebSocket: ws, require: (name) => {
     assert.equal(name, "uxp");
-    // Load workflow JSONs from the real plugin, substituting only the launcher config.
-    const fileSystem = { getPluginFolder: () => ({
-      getEntry(name) {
-        const directory = entry(path.join(root, name));
-        if (name !== "scripts") return directory;
-        return { getEntry(file) {
-          if (file !== "comfyui-path.txt") return directory.getEntry(file);
-          if (!autostartPath) throw Error("Missing local configuration");
-          return { read: () => autostartPath };
-        } };
-      }
-    }) };
-    return { storage: { localFileSystem: fileSystem, formats: {} }, shell: { openPath } };
+    return { storage: { localFileSystem: { getPluginFolder: () => entry(root) }, formats: {} }, shell: { openPath } };
   } });
-  for (const file of ["imageSizing.js", "workflowMapper.js", "fillWorkflowMapper.js", "qwenWorkflowMapper.js", "comfyClient.js", "comfyEngine.js"]) {
+  for (const file of ["settings.js", "references.js", "imageSizing.js", "seed.js", "fillWorkflowMapper.js", "qwenWorkflowMapper.js", "flux3WorkflowMapper.js", "comfyClient.js", "comfyEngine.js"]) {
     vm.runInContext(fs.readFileSync(path.join(root, "src", file), "utf8"), context, { filename: file });
   }
   return { engine: context.LocalEditComfyEngine, client: new context.Flux2ComfyClient.ComfyClient(base) };
@@ -73,16 +61,17 @@ async function unit() {
   assert.equal(started, 1);
   const denied = setup(async () => { throw new TypeError("connection refused"); }, async () => "denied").engine;
   await assert.rejects(() => denied.ensureReady(base), /denied/);
-  for (const [config, expected] of [["", /Start ComfyUI manually/], ["relative\\path", /absolute Windows path/]]) {
-    const offline = setup(async () => { throw new TypeError("connection refused"); },
-      async () => { throw Error("Should not open the launcher"); }, undefined, config).engine;
-    await assert.rejects(() => offline.ensureReady(base), expected);
-  }
-  for (const mode of ["edit", "fill", "qwen"]) {
+  await assert.rejects(() => engine.buildWarmup("edit"), /Unknown model/);
+  for (const mode of ["fill", "qwen", "flux3"]) {
     const graph = Object.values(await engine.buildWarmup(mode));
     assert(graph.some((node) => node.class_type === "UNETLoader"));
     assert(graph.some((node) => node.class_type === "PreviewImage"));
     assert(!graph.some((node) => /^LoadImage|^SaveImage/.test(node.class_type)));
+    if (mode === "flux3") {
+      assert.equal(graph.find((node) => node.class_type === "ImageScale").inputs.width, 256);
+      assert.equal(graph.find((node) => node.class_type === "KSampler").inputs.steps, 2);
+      assert.equal(graph.find((node) => node.class_type === "CLIPTextEncode").inputs.text, "");
+    }
   }
   console.log("PASS autostart, reusing server, denial, cancellation, idle-only unloading and three synthetic graphs");
 
@@ -117,7 +106,7 @@ async function live() {
   const { engine, client } = setup(fetch, async () => { throw Error("Live test does not start or replace the running server"); });
   await engine.ensureReady(base);
   const modes = process.argv.slice(3);
-  for (const mode of modes.length ? modes : ["edit", "fill", "qwen"]) {
+  for (const mode of modes.length ? modes : ["fill", "qwen", "flux3"]) {
     const start = Date.now();
     await engine.preload(mode, client, (state) => console.log(mode, JSON.stringify(state)));
     console.log(`PASS live ${mode} preload (${((Date.now() - start) / 1000).toFixed(1)} s)`);

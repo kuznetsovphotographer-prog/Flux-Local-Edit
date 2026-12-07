@@ -5,7 +5,7 @@ const vm = require("node:vm");
 const zlib = require("node:zlib");
 const root = path.resolve(__dirname, "..");
 const ctx = vm.createContext({ Uint8Array, require: () => ({ storage: { localFileSystem: {} } }) });
-for (const file of ["fillBlend.js", "fillWorkflowMapper.js"]) vm.runInContext(fs.readFileSync(path.join(root, "src", file), "utf8"), ctx);
+for (const file of ["settings.js", "fillBlend.js", "fillWorkflowMapper.js"]) vm.runInContext(fs.readFileSync(path.join(root, "src", file), "utf8"), ctx);
 const blend = ctx.FluxLocalEditFillBlend;
 const mapper = ctx.FluxLocalEditFillWorkflowMapper;
 const map = JSON.parse(fs.readFileSync(path.join(root, "workflows", "fill-workflow-map.json"), "utf8"));
@@ -126,6 +126,8 @@ function png(width, height, colorAt) {
 }
 
 async function live() {
+  const rawSteps = process.argv.find((arg) => arg.startsWith("--steps="))?.split("=")[1];
+  const steps = ctx.FluxLocalEditSettings.normalizeSteps("fill", rawSteps);
   const base = "http://127.0.0.1:8188";
   const get = async (route, options) => {
     const response = await fetch(base + route, options);
@@ -155,21 +157,22 @@ async function live() {
     return ring >= 0.75 && ring < 1 ? [215, 165, 48] : [122 + Math.floor(x / 19), 128 + Math.floor(y / 20), 155];
   }));
   const maskName = await upload("selection.png", png(f.contextWidth, f.contextHeight, (x, y) => Array(3).fill(inLasso(x, y) ? 255 : 0)));
-  const graph = mapper.buildPromptWithMap(map, { imageName, maskName, profile: f, advanced: true, seed: 3718167939, prompt: "" });
+  const graph = mapper.buildPromptWithMap(map, { imageName, maskName, profile: f, advanced: true, seed: 3718167939, prompt: "", steps });
   const output = graph.prompt[graph.outputNodeId];
   graph.prompt[graph.outputNodeId] = { class_type: "PreviewImage", inputs: { images: output.inputs.images } };
   await assertIdle();
   const { prompt_id: id } = await (await get("/prompt", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ prompt: graph.prompt }) })).json();
-  console.log(`Queued 25-step Fill smoke test: ${id}`);
+  console.log(`Queued ${steps}-step Fill smoke test: ${id}`);
   for (let i = 0; i < 240; i++) {
     const record = (await (await get(`/history/${id}`)).json())[id];
     if (record) {
       assert.equal(record.status.status_str, "success", JSON.stringify(record.status.messages.filter(([kind]) => kind.startsWith("execution_error"))));
+      assert.equal(record.prompt[2][map.apiNodes.ksampler].inputs.steps, steps);
       const image = record.outputs[graph.outputNodeId].images[0];
       const bytes = Buffer.from(await (await get("/view?" + new URLSearchParams(image))).arrayBuffer());
       assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [897, 987]);
-      console.log("PASS live advanced FLUX.1 Fill: 25 steps at 944×1056, PNG returns at native 897×987");
+      console.log(`PASS live advanced FLUX.1 Fill: ${steps} steps at 944×1056, PNG returns at native 897×987`);
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 1500));

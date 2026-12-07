@@ -59,6 +59,7 @@
         maskName: maskUpload.imageName,
         prompt: settings.prompt,
         seed,
+        steps: settings.steps,
         profile: session,
         advanced: requirements.advanced
       });

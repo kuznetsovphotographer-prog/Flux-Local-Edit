@@ -71,9 +71,6 @@
         session.maskWidth = image.imageData.width;
         session.jobs = globalThis.FluxLocalEditRegions.split(session.mask, image.imageData.width, image.imageData.height, image.sourceBounds);
         check();
-        if (mode === "edit" && session.jobs.some((job) => !job.solid)) {
-          throw new Error("Klein Edit needs separate solid rectangles. Use Shift + Rectangular Marquee with Feather 0; use Fill for Lasso or feathered regions.");
-        }
         const snapshot = await doc.duplicate(`Flux batch source ${Date.now()}`, true);
         session.snapshotId = snapshot.id;
         await activate(doc.id);
@@ -100,12 +97,7 @@
     }, { commandName: `Prepare Flux region ${index + 1}` });
     check();
     try {
-      if (session.mode === "edit") {
-        const selection = { docId: session.snapshotId, bounds: job.bounds, width: job.width, height: job.height };
-        const file = await globalThis.Flux2Photoshop.exportSelectionMerged(selection, logger);
-        return { file, selection: { ...selection, docId: session.docId, batch: { session, index } } };
-      }
-      if (session.mode === "qwen") {
+      if (session.mode === "qwen" || session.mode === "flux3") {
         // Some surrounding pixels give the editor context; only the saved region remains visible on return.
         const { contextBounds, width, height } = globalThis.Flux2ImageSizing.computeContextRect(
           job.bounds, session.documentWidth, session.documentHeight
@@ -134,7 +126,7 @@
   // Called within the placement's existing executeAsModal, never starts a nested modal.
   async function attachResult(layer, batch) {
     const { session, index } = batch, doc = validSource(session);
-    const label = session.mode === "qwen" ? "Qwen" : session.mode === "edit" ? "Flux Edit" : "Flux Fill";
+    const label = ({ qwen: "Qwen", flux3: "FLUX 3 Klein", fill: "Flux Fill" })[session.mode];
     layer.name = `${label} - ${index + 1}`;
     // Move our new layer out of any user group/clipping stack before changing its flags.
     const currentTop = doc.layers[0];

@@ -72,13 +72,27 @@ function testSettings() {
   const sandbox = loadScript("src/settings.js", { localStorage: storage });
   const settings = sandbox.FluxLocalEditSettings;
   assert.strictEqual(settings.STORAGE_KEY, "fluxLocalEditSettings.v1");
+  assert.strictEqual(settings.loadSettings().activeMode, "qwen");
+  assert.strictEqual(settings.normalizeMode("edit"), "flux3");
+  assert.strictEqual(settings.loadSettings().editPrompt, "");
   assert.strictEqual(settings.loadSettings().fillPrompt, "");
+  assert.strictEqual(settings.loadSettings().qwenPrompt, "");
+  assert.strictEqual(settings.loadSettings().flux3Prompt, "");
+  storage.setItem(settings.STORAGE_KEY, JSON.stringify({
+    editPrompt: "Smooth the neck skin, remove folds and wrinkles, keep realistic texture, keep lighting and identity unchanged.",
+    flux3Prompt: "Keep my prompt"
+  }));
+  assert.strictEqual(settings.loadSettings().editPrompt, "");
+  assert.strictEqual(settings.loadSettings().flux3Prompt, "Keep my prompt");
+  const entered = JSON.parse(storage.getItem(settings.STORAGE_KEY)).editPrompt;
+  settings.saveSettings({ editPrompt: entered });
+  assert.strictEqual(settings.loadSettings().editPrompt, entered, "An explicitly entered prompt can equal the old example");
   settings.saveSettings({ activeMode: "fill", megapixels: 2.5, editPrompt: "edit", fillPrompt: "" });
   const loaded = settings.loadSettings();
   assert.strictEqual(loaded.activeMode, "fill");
   assert.strictEqual(loaded.editPrompt, "edit");
   assert.strictEqual(loaded.fillPrompt, "");
-  settings.saveSettings({ ...loaded, activeMode: "qwen", qwenPrompt: "use <image2>" });
+  settings.saveSettings({ activeMode: "qwen", qwenPrompt: "use <image2>" });
   assert.strictEqual(settings.loadSettings().activeMode, "qwen");
   assert.strictEqual(settings.loadSettings().qwenPrompt, "use <image2>");
   assert.strictEqual(settings.loadSettings().editPrompt, "edit");
@@ -98,7 +112,8 @@ function makeObjectInfo(map) {
 }
 
 function testFillWorkflow() {
-  const sandbox = loadScript("src/fillWorkflowMapper.js");
+  const sandbox = loadScript("src/settings.js");
+  vm.runInContext(fs.readFileSync(path.join(pluginRoot, "src/fillWorkflowMapper.js"), "utf8"), sandbox);
   const mapper = sandbox.FluxLocalEditFillWorkflowMapper;
   const map = JSON.parse(fs.readFileSync(path.join(pluginRoot, "workflows/fill-workflow-map.json"), "utf8"));
   const profile = { contextWidth: 897, contextHeight: 987, targetWidth: 944, targetHeight: 1056,
@@ -115,7 +130,7 @@ function testFillWorkflow() {
   assert.strictEqual(empty.prompt[ids.loadMask].inputs.image, "mask.png");
   assert.strictEqual(empty.prompt[ids.imageToMask].inputs.channel, "red");
   assert.strictEqual(empty.prompt[ids.ksampler].inputs.seed, 123);
-  assert.strictEqual(empty.prompt[ids.ksampler].inputs.steps, 25);
+  assert.strictEqual(empty.prompt[ids.ksampler].inputs.steps, 16);
   assert.strictEqual(empty.prompt[ids.fluxGuidance].inputs.guidance, 30);
   assert.strictEqual(empty.prompt[ids.maskGrow].inputs.grow, 51);
   assert.strictEqual(empty.prompt[ids.maskGrow].inputs.blur, 21);
@@ -131,8 +146,9 @@ function testFillWorkflow() {
     imageName: "context.png",
     maskName: "mask.png",
     prompt: "remove the cable", profile,
-    seed: 456
+    seed: 456, steps: 8
   });
+  assert.strictEqual(described.prompt[ids.ksampler].inputs.steps, 8);
   assert.strictEqual(described.prompt[ids.clipTextEncode].inputs.text, "remove the cable");
   assert.strictEqual(described.prompt[ids.negativePrompt].inputs.text, "");
   assert.strictEqual(described.prompt[ids.maskGrow].class_type, "GrowMask");
@@ -181,20 +197,34 @@ function testUploadNamesAndIdentity() {
   assert.strictEqual(manifest.entrypoints[0].label.default, "Local Edit");
   const html = fs.readFileSync(path.join(pluginRoot, "index.html"), "utf8");
   assert.match(html, /<title>Local Edit<\/title>/);
+  assert.match(html, /<textarea id="promptInput" rows="3" spellcheck="true"><\/textarea>/);
+  assert.doesNotMatch(html, /placeholder=/);
+  assert.match(html, /id="stepsControl"[\s\S]*?>Steps<[\s\S]*?id="stepsReadout"[\s\S]*?id="targetReadout"/);
+  assert.match(html, /id="stepsMenu"[^>]*>[\s\S]*?data-value="8"[^>]*>8<[\s\S]*?data-value="16"[^>]*>16</);
+  const engineRow = html.match(/<section class="engine-row"[\s\S]*?<\/section>/)[0];
+  const promptRow = html.match(/<section class="prompt-panel[^"]*"[\s\S]*?<\/section>/)[0];
+  assert.deepStrictEqual([...engineRow.matchAll(/<button\s+id="([^"]+)"/g)].map(([, id]) => id),
+    ["preloadBtn", "freeVramBtn"]);
+  assert.deepStrictEqual([...promptRow.matchAll(/<button\s+id="([^"]+)"/g)].map(([, id]) => id),
+    ["stepsReadout", "targetReadout"]);
+  assert.match(promptRow, /<label for="promptInput">Prompt<\/label>[\s\S]*?class="prompt-settings"/);
+  assert.match(promptRow, /<span class="toolbar-label">MP<\/span>\s*<div class="action-button-wrap engine-action-wrap">\s*<button id="targetReadout"/);
+  assert.strictEqual(((engineRow + promptRow).match(/class="action-button-wrap engine-action-wrap"/g) || []).length, 4);
+  assert.doesNotMatch(promptRow, /chevron/);
   assert.doesNotMatch(html, /Auto Feather|autoFeather/);
   assert.strictEqual((html.match(/data-remove-reference="/g) || []).length, 2);
-  assert.match(html, /id="pluginModeName"[^>]*>FLUX\.2 Klein<\/span>/);
+  assert.match(html, /id="pluginModeName"[^>]*>Qwen Image 2\.1 Turbo<\/span>/);
   assert.match(html, /id="modeTriggerWrap" class="mode-trigger-wrap"/);
   assert.match(html, /id="modeMenuButton"[\s\S]*class="mode-menu-hitbox"/);
   assert.strictEqual((html.match(/class="mode-card(?: is-selected)?"/g) || []).length, 3);
   const cards = Array.from(html.matchAll(/class="mode-card-title">([^<]+)<\/span>\s*<span class="mode-card-model">([^<]+)<\/span>/g),
     ([, name, detail]) => [name, detail]);
   assert.deepStrictEqual(cards, [
-    ["FLUX.2 Klein", "Image editing · 9B FP8"],
     ["FLUX.1 Fill", "Inpainting · Dev FP8"],
-    ["Qwen Image 2.1 Turbo", "Image editing · INT8"]
+    ["Qwen Image 2.1 Turbo", "Image editing · INT8"],
+    ["FLUX 3 Image Klein", "Image editing · Distilled INT8"]
   ]);
-  assert.match(html, /data-mode="edit"/);
+  assert.doesNotMatch(html, /data-mode="edit"/);
   assert.match(html, /data-mode="fill"/);
   const main = fs.readFileSync(path.join(pluginRoot, "src/main.js"), "utf8");
   const styles = fs.readFileSync(path.join(pluginRoot, "styles.css"), "utf8");
@@ -203,6 +233,8 @@ function testUploadNamesAndIdentity() {
   assert.match(main, /fluxLocalEditGenerateEditActionHandler/);
   assert.match(main, /fluxLocalEditGenerateFillActionHandler/);
   assert.match(main, /fluxLocalEditGenerateQwenActionHandler/);
+  assert.match(main, /fluxLocalEditGenerateFlux3ActionHandler/);
+  assert.doesNotMatch(main, /\.placeholder\s*=/);
   assert.match(main, /function positionModeMenu\(\)/);
   assert.match(main, /bindSurfaceHover\(\$\("modeMenuButton"\), \$\("modeTriggerWrap"\)\)/);
   assert.match(main, /document\.querySelectorAll\("\.mode-card"\)/);
@@ -225,7 +257,7 @@ function testUploadNamesAndIdentity() {
 function testQwenWorkflow() {
   const sandbox = loadScript("src/imageSizing.js");
   vm.runInContext(fs.readFileSync(path.join(pluginRoot, "src/qwenWorkflowMapper.js"), "utf8"), sandbox);
-  sandbox.Flux2WorkflowMapper = { normalizeSeed: (seed) => seed };
+  vm.runInContext(fs.readFileSync(path.join(pluginRoot, "src/seed.js"), "utf8"), sandbox);
   const mapper = sandbox.FluxLocalEditQwenWorkflowMapper;
   const plain = (value) => JSON.parse(JSON.stringify(value));
   assert.deepStrictEqual(plain(mapper.targetSize(893, 347, 1)), { resolution: 1024, width: 1632, height: 640 });

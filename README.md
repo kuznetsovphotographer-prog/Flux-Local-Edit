@@ -1,14 +1,34 @@
 # Local Edit для Photoshop
 
-Выделите участок в Photoshop и отправьте его в свой ComfyUI. Local Edit вернёт правку на новом слое. В панели три модели: FLUX.1 Fill, FLUX.2 Klein и Qwen Image 2.1 Turbo.
+Выделите участок в Photoshop и отправьте его в свой ComfyUI. Local Edit вернёт правку на новом слое.
 
-**[Скачать Local Edit 0.4.0](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.4.0)** · **[Как установить](docs/INSTALLATION_0.4.0_RU.md)** · **[Посмотреть демонстрации](https://kuznetsovphotographer-prog.github.io/Flux-Local-Edit/)**
+**[Скачать установщик LocalEditSetup.exe](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/download/v0.6.3-rc.1/LocalEditSetup.exe)** · [Инструкция и диагностика](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/blob/v0.6.3-rc.1/docs/INSTALLATION_0.6.3_RU.md) · [Тестовый релиз 0.6.3 RC 1](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.6.3-rc.1)
 
-**Ставите с нуля?** CCX и `INSTALL_PLUGIN.bat` ставят только панель Photoshop. ComfyUI и файлы моделей скачиваются отдельно. Начните с [пошаговой установки на Windows](docs/INSTALLATION_0.4.0_RU.md#быстрый-старт-на-windows). Если пришли с ролика про отдельный Flux2 Klein, его [CCX и исходники находятся в другом репозитории](https://github.com/kuznetsovphotographer-prog/flux2-klein-photoshop-plugin).
+## Установка через один EXE
+
+**Только Windows x64 с NVIDIA RTX.** Нужны Creative Cloud Desktop и Photoshop 25.0 или новее. Это тестовый установщик, версии EXE для macOS нет.
+
+1. Закройте Photoshop, скачайте `LocalEditSetup.exe` и откройте его двойным щелчком. BAT и PowerShell не нужны.
+2. Нажмите **Установить**. Установщик предложит поставить ComfyUI Portable или подключить уже установленный ComfyUI. Он скачает веса отмеченных моделей и передаст установку панели Adobe. По умолчанию выбран Qwen; FLUX.1 Fill и FLUX 3 можно добавить в Local Edit, а FLUX.2 Klein поставить отдельной панелью.
+3. Подтвердите запрос Adobe, затем откройте Photoshop → **Подключаемые модули → Local Edit**. Если выбранная модель требует входа на Hugging Face, EXE подскажет, какой файл скачать через браузер.
+
+<img src="docs/assets/install/local-edit-windows-installer.png" alt="Графический установщик Local Edit: выбор моделей и настройки ComfyUI" width="740">
+
+## Как докачать модель из Photoshop
+
+Выберите модель в Local Edit. Когда работающий ComfyUI сообщает, что нужных файлов не хватает, рядом с названием появляется **Download model**. Кнопка открывает установщик для этой модели. Повторно ставить панель или ComfyUI не нужно.
+
+<img src="docs/assets/install/local-edit-download-model.png" alt="Панель Local Edit с кнопкой Download model рядом с названием FLUX.1 Fill" width="470">
+
+*На скриншоте показано расположение кнопки в режиме отладки. При обычной работе с `ComfyUI offline` она скрыта.*
+
+## Стабильная версия и примеры
+
+[Стабильный релиз 0.4.0](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.4.0) · [Ручная установка](docs/INSTALLATION_0.4.0_RU.md) · [Демонстрации](https://kuznetsovphotographer-prog.github.io/Flux-Local-Edit/)
 
 ![Удаление фоновой лампы: до и после Fill](docs/assets/images/lamps-comparison.jpg)
 
-Для обычной установки скачайте CCX 0.4.0 и, если нужны, Windows-скрипты из раздела Assets. Исходники той же версии лежат в ветке `main`: их можно загрузить через `plugin/manifest.json` в UXP Developer Tool. [Предыдущий релиз 0.2.2](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/releases/tag/v0.2.2) остаётся доступен.
+CCX 0.4.0 ставит только панель: ComfyUI и веса нужно подготовить отдельно. Исходники стабильной версии находятся в `main`, исходники тестовой сборки доступны [по тегу v0.6.3-rc.1](https://github.com/kuznetsovphotographer-prog/Flux-Local-Edit/tree/v0.6.3-rc.1). Если пришли с ролика про отдельный Flux2 Klein, его CCX и исходники также есть в [отдельном репозитории](https://github.com/kuznetsovphotographer-prog/flux2-klein-photoshop-plugin).
 
 ## Что изменилось в 0.4.0
 
